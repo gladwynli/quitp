@@ -1,0 +1,472 @@
+'use strict';
+/* Core: state, helpers, tab screens, render loop. */
+
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+let S = loadState();
+let tab = 'home';
+let communityTab = 'forum';
+let communitySort = 'new';
+
+function loadState() {
+  try {
+    const j = JSON.parse(localStorage.getItem(KEY));
+    if (j && j.v === 1) return j;
+  } catch (e) { /* fall through to a fresh seed */ }
+  return seedState();
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage full or blocked */ } }
+
+/* ---------- derived values ---------- */
+const today = () => dayKey(Date.now());
+const elapsed = () => Math.max(0, Date.now() - S.startAt);
+const streakDays = () => Math.floor(elapsed() / DAY);
+const bestDays = () => Math.max(S.best, streakDays());
+const rewirePct = () => Math.min(100, elapsed() / (GOAL_DAYS * DAY) * 100);
+const quitDate = () => new Date(S.startAt + GOAL_DAYS * DAY);
+const currentOrb = () => [...ORBS].reverse().find(o => streakDays() >= o.days) || ORBS[0];
+const nextOrb = () => ORBS.find(o => o.days > streakDays());
+const todos = () => (S.todos[today()] = S.todos[today()] || {});
+const fmtDate = (d, o) => new Date(d).toLocaleDateString(undefined, o || { month: 'short', day: 'numeric', year: 'numeric' });
+
+function ago(t) {
+  const m = Math.max(1, Math.round((Date.now() - t) / MIN));
+  if (m < 60) return m + 'm ago';
+  if (m < 60 * 24) return Math.round(m / 60) + 'h ago';
+  return Math.round(m / 1440) + 'd ago';
+}
+
+function timerParts() {
+  const ms = elapsed();
+  const d = Math.floor(ms / DAY), h = Math.floor(ms % DAY / HOUR), m = Math.floor(ms % HOUR / MIN), s = Math.floor(ms % MIN / 1000);
+  if (d > 0) return [d + (d === 1 ? ' day' : ' days'), `${h}hr ${m}m ${s}s`];
+  if (h > 0) return [h + (h === 1 ? ' hour' : ' hours'), `${m}m ${s}s`];
+  return [m + (m === 1 ? ' minute' : ' minutes'), `${s}s`];
+}
+
+function dayStatus(t) {
+  const k = dayKey(t);
+  if (k > today()) return 'future';
+  if (t < S.firstDay && k !== dayKey(S.firstDay)) return 'none';
+  if (S.relapses.some(r => dayKey(r.at) === k)) return 'relapse';
+  return 'clean';
+}
+
+/* ---------- small UI pieces ---------- */
+const ICONS = {
+  home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19a2 2 0 0 1 2-2h13"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  hand: '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7c-2.5 0-4-1-5.5-3L3 15a1.6 1.6 0 0 1 2.6-1.8L8 15.5"/>',
+  leaf: '<path d="M5 19c0-9 5-14 15-15 0 10-5 15-13 15"/><path d="M5 19c3-5 6-8 10-10"/>',
+  reset: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>',
+  dots: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+  flame: '<path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-6 1-9z"/>',
+  shield: '<path d="M12 3 4 6v6c0 4.5 3.2 8 8 9 4.8-1 8-4.500 8-9V6z"/>',
+  chat: '<path d="M21 12a8 8 0 0 1-11.800 7L4 20l1.200-4.500A8 8 0 1 1 21 12z"/>',
+  pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/>',
+  trophy: '<path d="M8 4h8v6a4 4 0 0 1-8 0z"/><path d="M8 6H4v1a4 4 0 0 0 4 4M16 6h4v1a4 4 0 0 1-4 4M12 14v4M8 21h8"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  chev: '<path d="m9 5 7 7-7 7"/>',
+  back: '<path d="m15 5-7 7 7 7"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  up: '<path d="m6 14 6-6 6 6"/>',
+  heart: '<path d="M12 20s-7-4.500-7-10a4 4 0 0 1 7-2.500A4 4 0 0 1 19 10c0 5.500-7 10-7 10z"/>',
+  play: '<path d="M7 4v16l13-8z"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.200"/>',
+  alert: '<path d="M10.300 3.900 1.800 18a2 2 0 0 0 1.700 3h17a2 2 0 0 0 1.700-3L13.700 3.900a2 2 0 0 0-3.400 0z"/><path d="M12 9v4M12 17h.01"/>',
+  loop: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
+  bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  cloud: '<path d="M7 18a4.500 4.500 0 0 1-.500-9A6 6 0 0 1 18 10.500 3.800 3.800 0 0 1 17.500 18z"/>',
+  sprout: '<path d="M12 21v-9"/><path d="M12 12c0-4-3-6-7-6 0 4 3 6 7 6zM12 9c0-3 2.500-5 7-5 0 3.500-2.500 5-7 5z"/>',
+  wave: '<path d="M2 12c2.500-4 5-4 7.500 0s5 4 7.500 0 3.500-3 5-1"/><path d="M2 18c2.500-4 5-4 7.500 0s5 4 7.500 0 3.500-3 5-1"/>',
+  camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>',
+  send: '<path d="M4 12 20 4l-6 16-3-7z"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
+  star: '<path d="m12 3 2.700 5.800 6.300.800-4.600 4.400 1.200 6.300L12 17.200 6.400 20.300l1.200-6.300L3 9.600l6.300-.800z"/>',
+};
+const icon = (n, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
+
+function orbHTML(o, size, cls = '') {
+  return `<div class="orb ${cls}" style="--c1:${o.c[0]};--c2:${o.c[1]};--c3:${o.c[2]};--size:${size}px"></div>`;
+}
+
+function memberCard(days) {
+  return `<div class="mcard">
+    <div class="mcard-top"><span class="logo sm">QUITP</span><span class="mcard-chip"></span></div>
+    <div class="mcard-mid"><div class="mcard-label">Active streak</div><div class="mcard-days">${days} ${days === 1 ? 'day' : 'days'}</div></div>
+    <div class="mcard-bot"><div><div class="mcard-label">Name</div><div>${esc(S.name)}</div></div><div><div class="mcard-label">Free since</div><div>${fmtDate(S.startAt, { month: '2-digit', year: '2-digit' })}</div></div></div>
+  </div>`;
+}
+
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.classList.add('in');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('in'), 2400);
+}
+
+function ringSVG(pct, size = 190, stroke = 14) {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+    <defs><linearGradient id="rg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#7b45ee"/><stop offset="1" stop-color="#43dcf0"/></linearGradient></defs>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="${stroke}"/>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="url(#rg)" stroke-width="${stroke}" stroke-linecap="round"
+      stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct / 100)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
+  </svg>`;
+}
+
+function barChart(vals, labels, color = '#7b45ee') {
+  const w = 320, h = 120, max = Math.max(1, ...vals), bw = w / vals.length;
+  return `<svg class="chart" viewBox="0 0 ${w} ${h + 18}" role="img" aria-label="Bar chart">
+    ${vals.map((v, i) => {
+      const bh = Math.max(3, v / max * h);
+      return `<rect x="${i * bw + bw * .2}" y="${h - bh}" width="${bw * .6}" height="${bh}" rx="${Math.min(5, bw * .3)}" fill="${color}" opacity="${v ? .55 + .45 * v / max : .25}"/>
+        ${labels[i] ? `<text x="${i * bw + bw / 2}" y="${h + 14}" text-anchor="middle">${labels[i]}</text>` : ''}`;
+    }).join('')}
+  </svg>`;
+}
+
+function lineChart(vals, max = 5, color = '#43dcf0') {
+  const w = 320, h = 110, n = vals.length;
+  if (n < 2) return '<p class="muted">Check in for a couple of days to see your mood trend.</p>';
+  const pts = vals.map((v, i) => [i / (n - 1) * w, h - 8 - (v - 1) / (max - 1) * (h - 16)]);
+  const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+  return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Mood trend">
+    <defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".35"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+    <path d="${d} L ${w} ${h} L 0 ${h} Z" fill="url(#lg)"/>
+    <path d="${d}" fill="none" stroke="${color}" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="${pts[n - 1][0]}" cy="${pts[n - 1][1]}" r="4" fill="${color}"/>
+  </svg>`;
+}
+
+/* ---------- screens ---------- */
+const TABS = [['home', 'Home', 'home'], ['progress', 'Progress', 'chart'], ['library', 'Library', 'book'], ['community', 'Community', 'users'], ['profile', 'Profile', 'user']];
+
+function weekRow() {
+  const now = new Date(), dow = (now.getDay() + 6) % 7;
+  const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow, 12);
+  return `<div class="week">${'MTWTFSS'.split('').map((l, i) => {
+    const t = mon.getTime() + i * DAY, k = dayKey(t), st = dayStatus(t);
+    const cls = k === today() ? 'today' : st === 'future' ? 'future' : '';
+    const done = S.pledges[k], rel = st === 'relapse';
+    return `<div class="wday ${cls} ${done ? 'done' : ''} ${rel ? 'rel' : ''}"><span class="wdot">${rel ? icon('x', 14) : done ? icon('check', 14) : ''}</span><span class="wl">${l}</span></div>`;
+  }).join('')}</div>`;
+}
+
+const TODO_ITEMS = [['pledge', 'Make today’s pledge', 'pledge'], ['meditate', 'One breathing session', 'meditate'], ['lesson', 'Read a lesson', 'tab-library'], ['journal', 'Write in your journal', 'open-journal'], ['checkin', 'Check in with your mood', '']];
+
+function homeScreen() {
+  const [big, small] = timerParts(), orb = currentOrb(), nx = nextOrb(), td = todos();
+  const doneN = TODO_ITEMS.filter(i => td[i[0]]).length;
+  const cDay = Math.min(28, streakDays());
+  const mood = S.checkins[today()];
+  return `
+  <header class="topbar">
+    <div class="logo mob-only">QUITP</div>
+    <h2 class="title desk-only">Welcome back, ${esc(S.name)}</h2>
+    <div class="top-actions">
+      <button class="chip" data-act="open-orbs" aria-label="Achievements">${icon('flame', 16)}<b>${streakDays()}</b></button>
+      <button class="iconbtn" data-act="open-chat" aria-label="Talk to Sage">${icon('chat')}</button>
+    </div>
+  </header>
+  <div class="home-grid"><div class="home-main">
+  ${weekRow()}
+  <section class="hero">
+    <button class="orb-wrap" data-act="open-orbs" aria-label="Your orb: ${orb.name}">${orbHTML(orb, 178)}</button>
+    <p class="hero-label">You’ve been free for</p>
+    <h1 class="hero-big" data-t="big">${big}</h1>
+    <div class="hero-pill" data-t="small">${small}</div>
+  </section>
+  <div class="actions">
+    <button data-act="pledge"><span>${icon('hand', 22)}</span>Pledge</button>
+    <button data-act="meditate"><span>${icon('leaf', 22)}</span>Meditate</button>
+    <button data-act="reset"><span>${icon('reset', 22)}</span>Reset</button>
+    <button data-act="more"><span>${icon('dots', 22)}</span>More</button>
+  </div>
+  </div><div class="home-side">
+
+  <section class="card">
+    <div class="row between"><h3>Brain rewiring</h3><b class="accent" data-t="pct">${rewirePct().toFixed(0)}%</b></div>
+    <div class="bar"><i data-t="bar" style="width:${rewirePct()}%"></i></div>
+    <p class="muted sm">${nx ? `${nx.days - streakDays()} ${nx.days - streakDays() === 1 ? 'day' : 'days'} until you unlock <b>${nx.name}</b>` : 'Every orb unlocked. Remarkable.'}</p>
+  </section>
+
+  <section class="card quit">
+    <div><p class="muted sm">You’re on track to quit by</p><div class="quit-date">${fmtDate(quitDate())}</div></div>
+    ${icon('target', 30)}
+  </section>
+
+  <section class="card">
+    <div class="row between"><h3>Today</h3><span class="muted sm">${doneN}/${TODO_ITEMS.length} done</span></div>
+    <ul class="todo">${TODO_ITEMS.map(([id, label, act]) => `<li class="${td[id] ? 'done' : ''}" ${act && !td[id] ? `data-act="${act}"` : ''}><span class="tick">${td[id] ? icon('check', 14) : ''}</span>${label}${act && !td[id] ? icon('chev', 16) : ''}</li>`).join('')}</ul>
+  </section>
+
+  <section class="card">
+    <h3>How are you feeling?</h3>
+    <div class="moods">${['😣', '😕', '😐', '🙂', '😄'].map((e, i) => `<button class="${mood === i + 1 ? 'on' : ''}" data-act="mood" data-v="${i + 1}" aria-label="Mood ${i + 1} of 5">${e}</button>`).join('')}</div>
+  </section>
+
+  <section class="card challenge" data-act="open-challenge">
+    <div class="row between"><h3>28-day challenge</h3><span class="muted sm">Day ${cDay} of 28</span></div>
+    <div class="cdots">${Array.from({ length: 28 }, (_, i) => `<i class="${i < cDay ? 'on' : ''}"></i>`).join('')}</div>
+  </section>
+
+  <section class="card quote"><p>“${QUOTES[new Date().getDate() % QUOTES.length]}”</p></section>
+  </div></div>
+  <div class="panic-space"></div>`;
+}
+
+function progressScreen() {
+  const d = streakDays(), pct = rewirePct();
+  const cleanDays = Math.max(0, Math.round((Date.now() - S.firstDay) / DAY) - S.relapses.length);
+  const urgeVals = [], urgeLabels = [];
+  for (let i = 13; i >= 0; i--) { const t = Date.now() - i * DAY; urgeVals.push(S.urges[dayKey(t)] || 0); urgeLabels.push(i % 2 ? '' : new Date(t).getDate()); }
+  const moods = [];
+  for (let i = 20; i >= 0; i--) { const v = S.checkins[dayKey(Date.now() - i * DAY)]; if (v) moods.push(v); }
+  const benefits = [['Sleep', 10, '#2aa7e8'], ['Energy', 14, '#f5a524'], ['Focus', 21, '#27c7b0'], ['Confidence', 30, '#e24fb8'], ['Mood', 45, '#43dcf0'], ['Self-control', 60, '#7b45ee'], ['Relationships', 90, '#f0553a']];
+  const trig = {};
+  S.relapses.forEach(r => trig[r.trigger] = (trig[r.trigger] || 0) + 1);
+  const trigMax = Math.max(1, ...Object.values(trig));
+
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  const first = new Date(y, m, 1), lead = (first.getDay() + 6) % 7, dim = new Date(y, m + 1, 0).getDate();
+  let cal = '';
+  for (let i = 0; i < lead; i++) cal += '<i class="pad"></i>';
+  for (let n = 1; n <= dim; n++) {
+    const t = new Date(y, m, n, 12).getTime();
+    cal += `<i class="${dayStatus(t)} ${dayKey(t) === today() ? 'today' : ''}">${n}</i>`;
+  }
+
+  return `
+  <header class="topbar"><h2 class="title">Progress</h2><button class="iconbtn" data-act="open-orbs" aria-label="Achievements">${icon('trophy')}</button></header>
+  <div class="prog-grid"><div class="prog-main">
+  <section class="ringwrap">
+    ${ringSVG(pct, 210, 16)}
+    <div class="ring-center"><span class="muted sm">Recovery</span><b>${pct.toFixed(0)}%</b><span class="muted sm">${d} day streak</span></div>
+  </section>
+  <section class="card quit">
+    <div><p class="muted sm">You’re on track to quit by</p><div class="quit-date">${fmtDate(quitDate())}</div></div>
+    ${icon('target', 30)}
+  </section>
+  <div class="stats">
+    <div class="stat"><b>${d}</b><span>Current streak</span></div>
+    <div class="stat"><b>${bestDays()}</b><span>Best streak</span></div>
+    <div class="stat"><b>${cleanDays}</b><span>Clean days</span></div>
+    <div class="stat"><b>${Object.keys(S.pledges).length}</b><span>Pledges kept</span></div>
+  </div>
+  </div><div class="prog-side">
+  <section class="card">
+    <h3>Benefits unlocking</h3>
+    <p class="muted sm">Typical milestones, shown for illustration.</p>
+    ${benefits.map(([n, days, col]) => { const p = Math.min(100, d / days * 100); return `<div class="benefit"><div class="row between"><span>${n}</span><span class="muted sm">${p >= 100 ? 'Unlocked' : `Day ${days}`}</span></div><div class="bar thin"><i style="width:${p}%;background:${col}"></i></div></div>`; }).join('')}
+  </section>
+  <section class="card"><div class="row between"><h3>Urges</h3><span class="muted sm">Last 14 days</span></div>${barChart(urgeVals, urgeLabels)}</section>
+  <section class="card"><div class="row between"><h3>Mood</h3><span class="muted sm">Last 3 weeks</span></div>${lineChart(moods)}</section>
+  <section class="card">
+    <div class="row between"><h3>${now.toLocaleDateString(undefined, { month: 'long' })}</h3><span class="legend"><i class="clean"></i>Clean<i class="relapse"></i>Reset</span></div>
+    <div class="cal"><b>M</b><b>T</b><b>W</b><b>T</b><b>F</b><b>S</b><b>S</b>${cal}</div>
+  </section>
+  <section class="card">
+    <h3>What trips you up</h3>
+    ${Object.entries(trig).sort((a, b) => b[1] - a[1]).map(([n, c]) => `<div class="benefit"><div class="row between"><span>${esc(n)}</span><span class="muted sm">${c}×</span></div><div class="bar thin"><i style="width:${c / trigMax * 100}%;background:var(--red)"></i></div></div>`).join('') || '<p class="muted">No resets logged.</p>'}
+  </section>
+  </div></div>`;
+}
+
+function libraryScreen() {
+  const next = LESSONS.find(l => !S.lessonsDone.includes(l.id)) || LESSONS[0];
+  return `
+  <header class="topbar"><h2 class="title">Library</h2><span class="muted sm">${S.lessonsDone.length}/${LESSONS.length} lessons</span></header>
+  <section class="feature" data-act="open-lesson" data-id="${next.id}" style="--h:${next.hue}">
+    <span class="tag">Up next · ${next.min} min</span>
+    <h3>${next.title}</h3>
+    <span class="feature-go">${icon('play', 16)} Start lesson</span>
+  </section>
+  <h4 class="sect">Lessons</h4>
+  <div class="hscroll">${LESSONS.map(l => `<button class="lesson" data-act="open-lesson" data-id="${l.id}" style="--h:${l.hue}">
+    <span class="lesson-art">${S.lessonsDone.includes(l.id) ? icon('check', 22) : icon('book', 22)}</span>
+    <span class="tag">${l.cat} · ${l.min} min</span><b>${l.title}</b></button>`).join('')}</div>
+  <div class="lib-two"><div>
+  <h4 class="sect">Breathing</h4>
+  <div class="list">${EXERCISES.map(x => `<button class="item" data-act="breathe" data-id="${x.id}"><span class="item-ic violet">${icon('leaf')}</span><span class="item-tx"><b>${x.name}</b><small>${x.sub} · ${Math.round(x.total / 60 * 10) / 10} min</small></span>${icon('chev', 18)}</button>`).join('')}</div>
+  </div><div>
+  <h4 class="sect">Sounds</h4>
+  <div class="list">${SOUNDS.map(x => `<button class="item ${playing === x.id ? 'playing' : ''}" data-act="sound" data-id="${x.id}"><span class="item-ic cyan">${icon('wave')}</span><span class="item-tx"><b>${x.name}</b><small>${playing === x.id ? 'Playing — tap to stop' : x.sub}</small></span>${icon(playing === x.id ? 'x' : 'play', 18)}</button>`).join('')}</div>
+  </div></div>
+  <h4 class="sect">Tools</h4>
+  <div class="tiles">
+    <button data-act="open-chat">${icon('chat', 24)}<b>Sage</b><small>Talk it through</small></button>
+    <button data-act="open-journal">${icon('pen', 24)}<b>Journal</b><small>${S.journal.length} entries</small></button>
+    <button data-act="open-blocker">${icon('shield', 24)}<b>Blocker</b><small>${S.blocker.on ? 'On' : 'Off'}</small></button>
+    <button data-act="open-reasons">${icon('heart', 24)}<b>My why</b><small>Read it back</small></button>
+  </div>`;
+}
+
+function communityScreen() {
+  const r = mulberry32(new Date().getDate() * 97);
+  const online = 1200 + Math.floor(r() * 2400), todayPosts = 180 + Math.floor(r() * 400);
+  const rows = [...S.board, { name: S.name, days: streakDays(), me: true }].sort((a, b) => b.days - a.days);
+  const boardRow = (u, i) => `<div class="brow ${u.me ? 'me' : ''}"><span class="rank ${i < 3 ? 'top' : ''}">${i + 1}</span><span class="avatar" style="--h:${(u.name.length * 47 + i * 23) % 360}">${esc(u.name[0].toUpperCase())}</span><span class="bname">${esc(u.name)}${u.me ? ' <em>you</em>' : ''}</span><b>${u.days}d</b></div>`;
+  const myRank = rows.findIndex(u => u.me);
+  let body;
+  if (communityTab === 'forum') {
+    const posts = [...S.posts].sort(communitySort === 'new' ? (a, b) => b.at - a.at : (a, b) => b.votes - a.votes);
+    body = `<div class="seg sm"><button class="${communitySort === 'new' ? 'on' : ''}" data-act="csort" data-v="new">New</button><button class="${communitySort === 'top' ? 'on' : ''}" data-act="csort" data-v="top">Top</button></div>
+    ${posts.map(postCard).join('')}`;
+  } else {
+    body = `<div class="board">${rows.map(boardRow).join('')}</div>`;
+  }
+  return `
+  <header class="topbar"><h2 class="title">Community</h2><button class="iconbtn solid" data-act="compose" aria-label="New post">${icon('plus')}</button></header>
+  <div class="comm-grid"><div class="comm-main">
+  <div class="cstats"><div><b>${online.toLocaleString()}</b><span>online now</span></div><div><b>${todayPosts}</b><span>posts today</span></div><div><b>${S.posts.filter(p => p.mine).length}</b><span>by you</span></div></div>
+  <div class="seg"><button class="${communityTab === 'forum' ? 'on' : ''}" data-act="ctab" data-v="forum">Forum</button><button class="${communityTab === 'board' ? 'on' : ''}" data-act="ctab" data-v="board">Leaderboard</button></div>
+  ${body}
+  </div>
+  <aside class="comm-side desk-only">
+    <h4 class="sect">Top streaks</h4>
+    <div class="board">${rows.slice(0, 7).map(boardRow).join('')}${myRank >= 7 ? boardRow(rows[myRank], myRank) : ''}</div>
+    <button class="btn ghost" data-act="ctab" data-v="board">Full leaderboard</button>
+  </aside></div>`;
+}
+
+function postCard(p) {
+  const v = S.votes[p.id];
+  return `<article class="post" data-act="open-post" data-id="${p.id}">
+    <div class="post-head"><span class="avatar" style="--h:${(p.author.length * 47) % 360}">${esc(p.author[0].toUpperCase())}</span><span><b>${esc(p.author)}</b><small>${p.streak} day streak · ${ago(p.at)}</small></span><span class="ptag ${p.tag.toLowerCase()}">${p.tag}</span></div>
+    <h3>${esc(p.title)}</h3><p>${esc(p.body)}</p>
+    <div class="post-foot"><button class="vote ${v ? 'on' : ''}" data-act="vote" data-id="${p.id}">${icon('up', 16)} ${p.votes + (v ? 1 : 0)}</button><span>${icon('chat', 16)} ${p.comments + p.replies.length}</span></div>
+  </article>`;
+}
+
+function profileScreen() {
+  const d = streakDays();
+  const tog = (k, label, sub) => `<label class="item"><span class="item-tx"><b>${label}</b><small>${sub}</small></span><input type="checkbox" class="switch" data-set="${k}" ${S.settings[k] ? 'checked' : ''}></label>`;
+  return `
+  <header class="topbar"><h2 class="title">Profile</h2><button class="iconbtn" data-act="edit-profile" aria-label="Edit profile">${icon('gear')}</button></header>
+  <div class="prof-grid"><div class="prof-main">
+  ${memberCard(d)}
+  <div class="stats three">
+    <div class="stat"><b>${d}</b><span>Streak</span></div>
+    <div class="stat"><b>${bestDays()}</b><span>Best</span></div>
+    <div class="stat"><b>${ORBS.filter(o => d >= o.days).length}/${ORBS.length}</b><span>Orbs</span></div>
+  </div>
+  <h4 class="sect">My why</h4>
+  <section class="card why" data-act="open-reasons"><p>${esc(S.reasons)}</p></section>
+  </div><div class="prof-side">
+  <div class="row between sect-row"><h4 class="sect">Your orbs</h4><button class="link" data-act="open-orbs">See all</button></div>
+  <div class="hscroll orbs">${ORBS.map(o => `<button class="orbcell ${d >= o.days ? '' : 'locked'}" data-act="open-orbs">${orbHTML(o, 62, 'still')}<b>${o.name}</b><small>${o.days ? o.days + (o.days === 1 ? ' day' : ' days') : 'Start'}</small></button>`).join('')}</div>
+  <h4 class="sect">Settings</h4>
+  <div class="list">
+    ${tog('reminder', 'Daily pledge reminder', 'A nudge each morning')}
+    ${tog('milestones', 'Milestone alerts', 'When you unlock a new orb')}
+    ${tog('discreet', 'Discreet mode', 'Hide wording on the lock screen')}
+    <button class="item" data-act="open-blocker"><span class="item-tx"><b>Content blocker</b><small>${S.blocker.on ? 'On' : 'Off'} · ${S.blocker.blocked} blocked</small></span>${icon('chev', 18)}</button>
+    <button class="item" data-act="edit-profile"><span class="item-tx"><b>Name and reason</b><small>${esc(S.name)}, ${esc(S.age)}</small></span>${icon('chev', 18)}</button>
+  </div>
+  <h4 class="sect">Demo controls</h4>
+  <section class="card">
+    <div class="row between"><span>Streak length</span><b class="accent" id="demoDays">${d} days</b></div>
+    <input type="range" id="demoRange" min="0" max="200" value="${Math.min(200, d)}" aria-label="Demo streak length in days">
+    <p class="muted sm">Drag to preview different streaks and orbs. Data here is random and stays on this device.</p>
+  </section>
+  <div class="list">
+    <button class="item" data-act="replay-onboarding"><span class="item-tx"><b>Replay onboarding</b><small>Quiz, plan and paywall</small></span>${icon('chev', 18)}</button>
+    <button class="item danger" data-act="reset-demo"><span class="item-tx"><b>Reset demo data</b><small>Start again with a fresh random set</small></span>${icon('reset', 18)}</button>
+  </div>
+  </div></div>
+  <p class="foot muted sm">QUITP prototype · not medical advice</p>`;
+}
+
+const SCREENS = { home: homeScreen, progress: progressScreen, library: libraryScreen, community: communityScreen, profile: profileScreen };
+
+function render(keepScroll) {
+  const view = $('#view'), top = view.scrollTop;
+  view.innerHTML = `<div class="screen s-${tab}">${SCREENS[tab]()}</div>`;
+  $('#app').dataset.tab = tab;
+  view.scrollTop = keepScroll ? top : 0;
+  $('#tabbar').innerHTML = TABS.map(([id, label, ic]) => `<button class="${tab === id ? 'on' : ''}" data-act="tab" data-v="${id}" ${tab === id ? 'aria-current="page"' : ''}>${icon(ic, 22)}<span>${label}</span></button>`).join('');
+}
+
+function go(t) { tab = t; render(); }
+
+function tick() {
+  const [big, small] = timerParts();
+  $$('[data-t="big"]').forEach(e => e.textContent = big);
+  $$('[data-t="small"]').forEach(e => e.textContent = small);
+}
+
+function markTodo(id) { todos()[id] = true; save(); }
+
+/* ---------- starfield ---------- */
+function paintStars() {
+  const c = $('#stars'), p = $('#app'), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = p.clientWidth, h = p.clientHeight;
+  c.width = w * dpr; c.height = h * dpr;
+  const x = c.getContext('2d'), r = mulberry32(7);
+  x.scale(dpr, dpr);
+  for (let i = 0, n = Math.round(Math.min(700, w * h / 3000)); i < n; i++) {
+    x.globalAlpha = .15 + r() * .65;
+    x.fillStyle = r() < .15 ? '#c9b6ff' : '#fff';
+    x.beginPath(); x.arc(r() * w, r() * h, r() * 1.100 + .2, 0, 7); x.fill();
+  }
+}
+
+/* ---------- actions ---------- */
+const ACT = {
+  tab: el => go(el.dataset.v),
+  'tab-library': () => go('library'),
+  ctab: el => { communityTab = el.dataset.v; render(true); },
+  csort: el => { communitySort = el.dataset.v; render(true); },
+  mood: el => {
+    S.checkins[today()] = +el.dataset.v; markTodo('checkin'); render(true);
+    toast('Check-in saved');
+  },
+  vote: (el, e) => {
+    e.stopPropagation();
+    const id = el.dataset.id;
+    if (S.votes[id]) delete S.votes[id]; else S.votes[id] = 1;
+    save();
+    refreshOverlays(); render(true);
+  },
+};
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const fn = ACT[el.dataset.act];
+  if (fn) fn(el, e);
+});
+
+document.addEventListener('change', e => {
+  const k = e.target.dataset && e.target.dataset.set;
+  if (k) { S.settings[k] = e.target.checked; save(); }
+});
+
+document.addEventListener('input', e => {
+  if (e.target.id === 'demoRange') {
+    const d = +e.target.value;
+    S.startAt = Date.now() - d * DAY - 7 * HOUR - 23 * MIN;
+    if (S.firstDay > S.startAt) S.firstDay = S.startAt;
+    save();
+    $('#demoDays').textContent = d + ' days';
+  }
+});
+document.addEventListener('change', e => { if (e.target.id === 'demoRange') render(true); });
+
+function boot() {
+  paintStars();
+  window.addEventListener('resize', paintStars);
+  render();
+  setInterval(tick, 1000);
+  if (!S.onboarded) startOnboarding();
+}
