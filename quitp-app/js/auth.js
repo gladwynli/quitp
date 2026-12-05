@@ -1,0 +1,213 @@
+'use strict';
+/* Accounts: sign-in screen, username screen, loading the signed-in user's data and keeping it saved.
+   Flow: quiz (signed out) → Google → pick a username → profile created → home. */
+
+let ME = null;                 // { id, email, username, startSet } once signed in with a profile
+const PENDING_KEY = 'quitp.pending';
+const cacheKey = () => 'quitp.v2:' + ME.id;
+
+const SAVER = makeSaver((data, expected) => DB.saveState(data, expected), {
+  onConflict: () => reloadMe('Updated from your other device'),
+  onError: () => toast('Couldn’t save. Will retry.'),
+});
+
+/* Called by app.js save(): cache locally and queue a server save. */
+function persist() {
+  if (!ME) return;
+  try { localStorage.setItem(cacheKey(), JSON.stringify(S)); } catch (e) { /* storage full or blocked */ }
+  SAVER.queue(S);
+}
+
+function readPending() { try { return JSON.parse(sessionStorage.getItem(PENDING_KEY)); } catch (e) { return null; } }
+function writePending(p) { try { sessionStorage.setItem(PENDING_KEY, JSON.stringify(p)); } catch (e) { /* private mode */ } }
+function clearPending() { try { sessionStorage.removeItem(PENDING_KEY); } catch (e) { /* ignore */ } }
+
+function applyMe(me, user) {
+  ME = { id: user.id, email: user.email || '', username: me.profile.username, startSet: me.profile.start_set };
+  S = fromServer(me.state, me.profile.streak_start);
+  SAVER.setVersion(me.version);
+}
+
+async function reloadMe(msg) {
+  try {
+    const [me, sess] = [await DB.loadMe(), await DB.session()];
+    if (!me || !sess) return;
+    applyMe(me, sess.user);
+    render(true); refreshOverlays();
+    if (msg) toast(msg);
+  } catch (e) { /* offline: keep what we have */ }
+}
+
+/* ---------- screens ---------- */
+function authShell(inner) {
+  return `<div class="auth-wrap"><div class="logo">QUITP</div><div class="auth-card center-col">${inner}</div></div>`;
+}
+
+function showSignIn(reason) {
+  closeAll();
+  openOverlay(authShell(`
+    ${orbHTML(ORBS[3], 120)}
+    <h1 class="display">${reason === 'returning' ? 'Welcome back' : 'Save your progress'}</h1>
+    <p class="lead">${reason === 'returning' ? 'Sign in to pick up where you left off.' : 'Sign in so your streak, journal and plan are kept safe and follow you to any device.'}</p>
+    <button class="btn white google" data-act="google">${GOOGLE_ICON}Continue with Google</button>
+    <p class="muted sm">We only use your Google account to sign you in. Other members only ever see the username you choose.</p>
+    ${reason === 'returning' ? '<button class="link" data-act="auth-quiz">New here? Take the quiz</button>' : ''}`), 'full auth');
+}
+
+function showUsername(err = '', value = '') {
+  closeAll();
+  openOverlay(authShell(`
+    <h1 class="display">Pick a username</h1>
+    <p class="lead">This is the only name other members will see.</p>
+    <form id="unameForm" class="fields">
+      <input id="uname" maxlength="20" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. steady_river" value="${esc(value)}" aria-label="Username">
+      <p class="muted sm">3–20 characters: lowercase letters, numbers and _</p>
+      <p class="errtx" id="unameErr" role="alert">${esc(err)}</p>
+      <button class="btn violet">Continue</button>
+    </form>
+    <button class="link" data-act="sign-out">Use a different Google account</button>`), 'full auth');
+  const i = $('#uname'); if (i) i.focus();
+}
+
+function showLoading() {
+  closeAll();
+  openOverlay(authShell(`${orbHTML(ORBS[0], 90)}<p class="muted">Loading your progress…</p>`), 'full auth');
+}
+
+const USERNAME_ERRORS = {
+  bad_username: 'Use 3–20 lowercase letters, numbers or _',
+  username_taken: 'That username is taken. Try another.',
+};
+
+async function submitUsername(form) {
+  const username = form.uname.value.trim().toLowerCase();
+  if (!/^[a-z0-9_]{3,20}$/.test(username)) return showUsername(USERNAME_ERRORS.bad_username, username);
+  const p = readPending();
+  if (!p) return startOnboarding();
+  const btn = $('button.btn', form); btn.disabled = true;
+  try {
+    await DB.createProfile(username, p.age);
+  } catch (e) {
+    const code = Object.keys(USERNAME_ERRORS).find(k => e.message.includes(k));
+    if (code) return showUsername(USERNAME_ERRORS[code], username);
+    if (e.message.includes('under_18')) return underAge();
+    if (!e.message.includes('profile_exists')) { btn.disabled = false; return toast('Couldn’t create your account. Try again.'); }
+  }
+  try {
+    await DB.setStart(Date.now() - (p.cleanDays || 0) * DAY);
+  } catch (e) { /* already set (e.g. a retry): keep the server value */ }
+  await finishSignup(p);
+}
+
+async function finishSignup(p) {
+  const sess = await DB.session(), me = await DB.loadMe();
+  applyMe(me, sess.user);
+  Object.assign(S, { name: p.name, age: p.age, score: p.score, symptoms: p.symptoms, goals: p.goals, plan: p.plan, reasons: S.reasons || p.reasons || '', onboarded: true, firstDay: S.startAt });
+  persist();
+  await SAVER.flush();
+  clearPending();
+  closeAll(); go('home');
+  toast(`Welcome, ${S.name || ME.username}. Day one starts now.`);
+}
+
+async function underAge() {
+  clearPending();
+  try { await DB.signOut(); } catch (e) { /* already signed out */ }
+  closeAll();
+  openOverlay(authShell(`<h1 class="display">Sorry</h1><p class="lead">QUITP is for adults 18 and over.</p>`), 'full auth');
+}
+
+/* Onboarding hands over here when the quiz is done. */
+async function afterOnboarding(answers) {
+  if (ME) {                                   // signed-in user replaying the quiz
+    Object.assign(S, { name: answers.name, age: answers.age, score: answers.score, symptoms: answers.symptoms, goals: answers.goals, plan: answers.plan });
+    save(); closeAll(); go('home'); toast('Saved');
+    return;
+  }
+  writePending(answers);
+  if (await DB.session()) showUsername(); else showSignIn();
+}
+
+/* ---------- boot ---------- */
+async function enterApp() {
+  let sess;
+  try { sess = await DB.session(); } catch (e) { sess = null; }
+  if (!sess) {
+    if (readPending()) showSignIn(); else startOnboarding();
+    return;
+  }
+  const cached = (() => { try { return JSON.parse(localStorage.getItem('quitp.v2:' + sess.user.id)); } catch (e) { return null; } })();
+  if (cached && cached.onboarded) { S = cached; render(); } else showLoading();
+  let me;
+  try { me = await DB.loadMe(); } catch (e) {
+    if (cached) return toast('Offline. Showing your last saved data.');
+    return showSignIn('returning');
+  }
+  if (!me) {
+    if (readPending()) showUsername(); else startOnboarding();
+    return;
+  }
+  applyMe(me, sess.user);
+  closeAll(); render();
+  if (!S.onboarded) startOnboarding();
+}
+
+document.addEventListener('visibilitychange', async () => {
+  if (!ME) return;
+  if (document.visibilityState === 'hidden') return SAVER.flush();
+  if (!SAVER.hasPending()) reloadMe();
+});
+window.addEventListener('pagehide', () => { if (ME) SAVER.flush(); });
+
+/* ---------- account actions ---------- */
+Object.assign(ACT, {
+  google: async el => {
+    el.disabled = true;
+    try { await DB.signInGoogle(); } catch (e) { el.disabled = false; toast('Couldn’t reach Google. Try again.'); }
+  },
+  'auth-quiz': () => startOnboarding(),
+  'have-account': () => showSignIn('returning'),
+  'sign-out': async () => {
+    try { await SAVER.flush(); await DB.signOut(); } catch (e) { /* signing out anyway */ }
+    if (ME) try { localStorage.removeItem(cacheKey()); } catch (e) { /* ignore */ }
+    ME = null; clearPending(); S = blankState();
+    showSignIn('returning');
+  },
+  'edit-username': () => {
+    openOverlay(sheet(`<h2>Username</h2>
+      <p class="muted sm">The only name other members see. 3–20 lowercase letters, numbers or _.</p>
+      <input id="newUname" maxlength="20" autocapitalize="none" spellcheck="false" value="${esc(ME.username)}" aria-label="Username">
+      <button class="btn violet" data-act="username-save">Save</button>`), 'sheet');
+  },
+  'username-save': async el => {
+    const ov = el.closest('.ov'), u = $('#newUname', ov).value.trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,20}$/.test(u)) return toast(USERNAME_ERRORS.bad_username);
+    try { await DB.setUsername(u); } catch (e) {
+      return toast(/duplicate|unique/.test(e.message) ? USERNAME_ERRORS.username_taken : 'Couldn’t save. Try again.');
+    }
+    ME.username = u; closeOverlay(ov); render(true); toast('Username updated');
+  },
+  'delete-account': () => {
+    openOverlay(sheet(`<h2>Delete your account?</h2>
+      <p class="muted">This permanently deletes your streak, journal, check-ins and everything you posted in the community. It can’t be undone.</p>
+      <button class="btn red" data-act="delete-account-yes">Delete everything</button><button class="btn ghost" data-act="close">Cancel</button>`), 'sheet');
+  },
+  'delete-account-yes': async el => {
+    el.disabled = true;
+    try { await DB.deleteMe(); } catch (e) { el.disabled = false; return toast('Couldn’t delete. Try again.'); }
+    try { localStorage.removeItem(cacheKey()); } catch (e) { /* ignore */ }
+    try { await DB.signOut(); } catch (e) { /* session already gone */ }
+    ME = null; S = blankState(); clearPending();
+    closeAll(); startOnboarding(); toast('Your account was deleted');
+  },
+});
+
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'unameForm') return;
+  e.preventDefault();
+  submitUsername(e.target);
+});
+
+const GOOGLE_ICON = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
+
+boot();

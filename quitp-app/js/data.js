@@ -1,8 +1,7 @@
 'use strict';
-/* Static content + seeded demo data. No backend: everything lives in localStorage. */
+/* Static content: orbs, quiz, lessons, exercises. User data lives in Supabase (see sync.js, supa.js). */
 
 const DAY = 864e5, HOUR = 36e5, MIN = 6e4;
-const KEY = 'quitp.v1';
 const GOAL_DAYS = 90;
 
 /* Achievements: one orb per milestone. */
@@ -175,57 +174,4 @@ function mulberry32(a) {
 function dayKey(t) {
   const d = new Date(t);
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-}
-
-/* Random-but-stable demo data so every screen has something in it. */
-function seedState() {
-  const r = mulberry32(20261129), now = Date.now();
-  const pick = a => a[Math.floor(r() * a.length)];
-  const int = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
-
-  const startAt = now - (12 * DAY + 7 * HOUR + 23 * MIN);
-  const gaps = [19, 6, 11, 4];               // earlier streak lengths, most recent first
-  const relapses = [{ at: startAt, trigger: 'Late night', note: 'Phone in bed again.' }];
-  let t = startAt;
-  ['Stress', 'Boredom', 'Loneliness', 'Social media'].forEach((trigger, i) => {
-    t -= gaps[i] * DAY;
-    relapses.push({ at: t, trigger, note: '' });
-  });
-  const firstDay = t - 9 * DAY;
-
-  const pledges = {}, checkins = {}, urges = {};
-  for (let i = 1; i <= 60; i++) if (r() < (i <= 12 ? .88 : .6)) pledges[dayKey(now - i * DAY)] = true;
-  for (let i = 1; i <= 30; i++) checkins[dayKey(now - i * DAY)] = Math.max(1, Math.min(5, Math.round(4.2 - i * .06 + (r() - .5) * 2)));
-  for (let i = 0; i <= 27; i++) urges[dayKey(now - i * DAY)] = Math.max(0, Math.round(i * .09 + r() * 2.6 - (i < 5 ? .6 : 0)));
-
-  const posts = POST_TEMPLATES.map((tpl, i) => {
-    const d = int(2, 120);
-    return {
-      id: 'p' + i, author: NAMES[i % NAMES.length], streak: d,
-      title: tpl[0].replace('{d}', d), body: tpl[1].replace('{d}', d), tag: tpl[2],
-      votes: int(4, 480), comments: int(1, 42), at: now - int(8, 60 * 30) * MIN, mine: false, replies: [],
-    };
-  });
-
-  const board = NAMES.map(n => ({ name: n, days: int(1, 320) }));
-
-  return {
-    v: 1, onboarded: false,
-    name: 'Jordan', age: 24, score: 62,
-    reasons: 'I want to be present for the people I love, and proud of how I spend my nights.',
-    startAt, firstDay, best: 19, relapses,
-    pledges, checkins, urges, todos: {},
-    journal: [
-      { id: 'j3', at: now - 1 * DAY - 3 * HOUR, mood: 4, text: 'Strong urge after work. Did the calm breathing twice and it faded. Felt good to win one.' },
-      { id: 'j2', at: now - 5 * DAY, mood: 3, text: 'Restless evening. Went for a walk instead of scrolling.' },
-      { id: 'j1', at: now - 12 * DAY - 2 * HOUR, mood: 2, text: 'Reset today. Late night, phone in bed. Moving the charger to the hallway.' },
-    ],
-    goals: [0, 2, 4], symptoms: [],
-    lessonsDone: ['l1', 'l2'],
-    posts, votes: {}, board,
-    chat: [{ me: false, text: SAGE_INTRO }],
-    blocker: { on: true, cats: { adult: true, dating: true, social: false, gambling: false }, custom: ['example-site.com'], blocked: int(24, 61) },
-    settings: { reminder: true, milestones: true, discreet: false },
-    plan: 'year',
-  };
 }

@@ -135,6 +135,7 @@ ACT['confirm-reset'] = el => {
   save();
   closeAll(); render();
   toast('Timer reset. Day one starts now.');
+  DB.resetStreak().then(at => { S.startAt = at; render(true); }).catch(() => toast('Couldn’t reach the server. Your reset is saved on this device.'));
 };
 
 /* ---------- more menu ---------- */
@@ -461,13 +462,5 @@ ACT['profile-save'] = el => {
   S.age = Math.max(18, Math.min(99, +$('#pAge', ov).value || S.age));
   S.reasons = $('#pWhy', ov).value.trim().slice(0, 300) || S.reasons;
   save(); closeOverlay(ov); render(true); toast('Saved');
-};
-ACT['reset-demo'] = () => {
-  openOverlay(sheet(`<h2>Reset demo data?</h2><p class="muted">This clears everything saved on this device and loads a fresh random set.</p>
-    <button class="btn red" data-act="reset-demo-yes">Reset everything</button><button class="btn ghost" data-act="close">Cancel</button>`), 'sheet');
-};
-ACT['reset-demo-yes'] = () => {
-  stopSound(); localStorage.removeItem(KEY); S = seedState(); S.onboarded = true; save();
-  closeAll(); go('home'); toast('Fresh demo data loaded');
 };
 ACT['replay-onboarding'] = () => startOnboarding();

@@ -642,3 +642,13 @@ input[type=range] { width: 100%; accent-color: var(--violet); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; }
 }
+
+/* ---------- sign-in / username ---------- */
+.ov.full.auth { overflow-y: auto; }
+.auth-wrap { min-height: 100%; display: flex; flex-direction: column; align-items: center; padding: 28px 22px 40px; gap: 18px; }
+.auth-wrap > .logo { align-self: flex-start; }
+.auth-card { flex: 1; justify-content: center; max-width: 440px; width: 100%; }
+.auth-card .btn, .auth-card form { width: 100%; }
+.auth-card form { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.btn.google { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.errtx { color: #ff8a7a; font-size: 14px; min-height: 1.2em; }

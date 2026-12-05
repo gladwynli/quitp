@@ -5,19 +5,13 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-let S = loadState();
+let S = blankState();
 let tab = 'home';
 let communityTab = 'forum';
 let communitySort = 'new';
 
-function loadState() {
-  try {
-    const j = JSON.parse(localStorage.getItem(KEY));
-    if (j && j.v === 1) return j;
-  } catch (e) { /* fall through to a fresh seed */ }
-  return seedState();
-}
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage full or blocked */ } }
+/* Saves locally and to the account (see auth.js). */
+function save() { persist(); }
 
 /* ---------- derived values ---------- */
 const today = () => dayKey(Date.now());
@@ -373,18 +367,16 @@ function profileScreen() {
     <button class="item" data-act="open-blocker"><span class="item-tx"><b>Content blocker</b><small>${S.blocker.on ? 'On' : 'Off'} · ${S.blocker.blocked} blocked</small></span>${icon('chev', 18)}</button>
     <button class="item" data-act="edit-profile"><span class="item-tx"><b>Name and reason</b><small>${esc(S.name)}, ${esc(S.age)}</small></span>${icon('chev', 18)}</button>
   </div>
-  <h4 class="sect">Demo controls</h4>
-  <section class="card">
-    <div class="row between"><span>Streak length</span><b class="accent" id="demoDays">${d} days</b></div>
-    <input type="range" id="demoRange" min="0" max="200" value="${Math.min(200, d)}" aria-label="Demo streak length in days">
-    <p class="muted sm">Drag to preview different streaks and orbs. Data here is random and stays on this device.</p>
-  </section>
+  <h4 class="sect">Account</h4>
   <div class="list">
-    <button class="item" data-act="replay-onboarding"><span class="item-tx"><b>Replay onboarding</b><small>Quiz, plan and paywall</small></span>${icon('chev', 18)}</button>
-    <button class="item danger" data-act="reset-demo"><span class="item-tx"><b>Reset demo data</b><small>Start again with a fresh random set</small></span>${icon('reset', 18)}</button>
+    <button class="item" data-act="edit-username"><span class="item-tx"><b>Username</b><small>${esc(ME ? ME.username : '')} · what other members see</small></span>${icon('chev', 18)}</button>
+    <div class="item"><span class="item-tx"><b>Signed in with Google</b><small>${esc(ME ? ME.email : '')} · only you can see this</small></span></div>
+    <button class="item" data-act="replay-onboarding"><span class="item-tx"><b>Retake the quiz</b><small>Update your goals and plan</small></span>${icon('chev', 18)}</button>
+    <button class="item" data-act="sign-out"><span class="item-tx"><b>Sign out</b></span>${icon('chev', 18)}</button>
+    <button class="item danger" data-act="delete-account"><span class="item-tx"><b>Delete my account</b><small>Removes all your data and posts</small></span>${icon('x', 18)}</button>
   </div>
   </div></div>
-  <p class="foot muted sm">QUITP prototype · not medical advice</p>`;
+  <p class="foot muted sm">QUITP · not medical advice</p>`;
 }
 
 const SCREENS = { home: homeScreen, progress: progressScreen, library: libraryScreen, community: communityScreen, profile: profileScreen };
@@ -452,21 +444,11 @@ document.addEventListener('change', e => {
   if (k) { S.settings[k] = e.target.checked; save(); }
 });
 
-document.addEventListener('input', e => {
-  if (e.target.id === 'demoRange') {
-    const d = +e.target.value;
-    S.startAt = Date.now() - d * DAY - 7 * HOUR - 23 * MIN;
-    if (S.firstDay > S.startAt) S.firstDay = S.startAt;
-    save();
-    $('#demoDays').textContent = d + ' days';
-  }
-});
-document.addEventListener('change', e => { if (e.target.id === 'demoRange') render(true); });
 
 function boot() {
   paintStars();
   window.addEventListener('resize', paintStars);
   render();
   setInterval(tick, 1000);
-  if (!S.onboarded) startOnboarding();
+  enterApp();
 }
