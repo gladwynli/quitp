@@ -1,0 +1,104 @@
+'use strict';
+const { test, mock } = require('node:test');
+const assert = require('node:assert/strict');
+const { PRIVATE_KEYS, blankState, toServer, fromServer, makeSaver } = require('../js/sync.js');
+
+test('blankState has no demo data', () => {
+  const s = blankState();
+  assert.equal(s.onboarded, false);
+  assert.deepEqual(s.journal, []);
+  assert.deepEqual(s.relapses, []);
+  assert.equal(s.name, '');
+  assert.equal(s.best, 0);
+  assert.equal(s.blocker.on, false);
+});
+
+test('toServer drops startAt and unknown keys', () => {
+  const s = { ...blankState(), name: 'Sam', startAt: 123, posts: [1], chat: [2] };
+  const out = toServer(s);
+  assert.equal(out.name, 'Sam');
+  assert.equal('startAt' in out, false);
+  assert.equal('posts' in out, false);
+  assert.equal('chat' in out, false);
+  assert.deepEqual(Object.keys(out).sort(), [...PRIVATE_KEYS].sort());
+});
+
+test('fromServer fills blanks and takes startAt from streak_start', () => {
+  const s = fromServer({ name: 'Sam', journal: [{ id: 'a' }] }, '2026-12-01T00:00:00Z');
+  assert.equal(s.name, 'Sam');
+  assert.equal(s.journal.length, 1);
+  assert.deepEqual(s.pledges, {});
+  assert.equal(s.startAt, Date.parse('2026-12-01T00:00:00Z'));
+});
+
+test('fromServer ignores a startAt stored in data', () => {
+  const s = fromServer({ startAt: 5 }, '2026-12-01T00:00:00Z');
+  assert.equal(s.startAt, Date.parse('2026-12-01T00:00:00Z'));
+});
+
+function fakeSaver(results, opts = {}) {
+  const calls = [];
+  const send = async (data, expected) => {
+    calls.push({ data, expected });
+    const r = results.shift();
+    if (r instanceof Error) throw r;
+    return r;
+  };
+  const events = { conflict: 0, errors: [] };
+  const saver = makeSaver(send, {
+    delay: 800,
+    onConflict: () => { events.conflict++; },
+    onError: e => { events.errors.push(e); },
+    ...opts,
+  });
+  return { saver, calls, events };
+}
+
+test('saver debounces two queues into one send', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const { saver, calls } = fakeSaver([1]);
+    saver.setVersion(0);
+    saver.queue({ ...blankState(), name: 'a' });
+    saver.queue({ ...blankState(), name: 'b' });
+    mock.timers.tick(800);
+    await saver.flush();
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].data.name, 'b');
+    assert.equal(calls[0].expected, 0);
+  } finally { mock.timers.reset(); }
+});
+
+test('saver sends the new version next time', async () => {
+  const { saver, calls } = fakeSaver([1, 2]);
+  saver.setVersion(0);
+  saver.queue(blankState()); await saver.flush();
+  saver.queue(blankState()); await saver.flush();
+  assert.equal(calls[1].expected, 1);
+});
+
+test('saver calls onConflict when send returns null', async () => {
+  const { saver, events } = fakeSaver([null]);
+  saver.setVersion(3);
+  saver.queue(blankState());
+  await saver.flush();
+  assert.equal(events.conflict, 1);
+});
+
+test('saver queues retry after failure', async () => {
+  const { saver, calls, events } = fakeSaver([new Error('offline'), 1]);
+  saver.setVersion(0);
+  saver.queue({ ...blankState(), name: 'keep' });
+  await saver.flush();
+  assert.equal(events.errors.length, 1);
+  await saver.flush();
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].data.name, 'keep');
+  assert.equal(calls[1].expected, 0);
+});
+
+test('flush with nothing queued sends nothing', async () => {
+  const { saver, calls } = fakeSaver([]);
+  await saver.flush();
+  assert.equal(calls.length, 0);
+});
