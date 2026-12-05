@@ -334,48 +334,88 @@ ACT['lesson-done'] = el => {
 };
 
 /* ---------- community posts ---------- */
-function postComments(p) {
-  const r = mulberry32(p.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0));
-  const n = Math.min(4, p.comments);
-  const gen = Array.from({ length: n }, () => ({ author: NAMES[Math.floor(r() * NAMES.length)], text: COMMENTS[Math.floor(r() * COMMENTS.length)], at: p.at + Math.floor(r() * 40) * MIN }));
-  return [...gen, ...p.replies];
+let COMMENTS_FOR = {};          // postId -> comments array (null while loading)
+
+async function loadComments(id) {
+  try { COMMENTS_FOR[id] = await DB.comments(id); } catch (e) { COMMENTS_FOR[id] = []; toast('Couldn’t load replies'); }
+  refreshOverlays();
 }
+const commentHTML = c => {
+  const name = c.author ? c.author.username : 'member', mine = ME && c.author_id === ME.id;
+  return `<div class="comment"><span class="avatar" style="--h:${avatarHue(name)}">${esc(name[0].toUpperCase())}</span><div><b>${esc(name)}</b> <small class="muted">${ago(Date.parse(c.created_at))}</small><p>${esc(c.body)}</p>
+    ${mine ? `<button class="link danger sm" data-act="comment-del" data-id="${c.id}">Delete</button>` : `<button class="link sm" data-act="report" data-comment="${c.id}">Report</button>`}</div></div>`;
+};
 ACT['open-post'] = el => {
-  const id = el.dataset.id;
+  const id = +el.dataset.id;
+  COMMENTS_FOR[id] = null; loadComments(id);
   openPage(() => {
-    const p = S.posts.find(x => x.id === id);
+    const p = (FEED || []).find(x => x.id === id);
     if (!p) return pageHead('Post') + '<div class="page-body"><p class="empty muted">This post was removed.</p></div>';
-    return `${pageHead('Post', p.mine ? `<button class="link danger" data-act="post-del" data-id="${p.id}">Delete</button>` : '')}
+    const list = COMMENTS_FOR[id];
+    return `${pageHead('Post', p.mine ? `<button class="link danger" data-act="post-del" data-id="${p.id}">Delete</button>` : `<button class="link" data-act="report" data-post="${p.id}">Report</button>`)}
     <div class="page-body thread">${postCard(p).replace('data-act="open-post"', '')}
       <h4 class="sect">Replies</h4>
-      ${postComments(p).map(c => `<div class="comment"><span class="avatar" style="--h:${(c.author.length * 47) % 360}">${esc(c.author[0].toUpperCase())}</span><div><b>${esc(c.author)}</b> <small class="muted">${ago(c.at)}</small><p>${esc(c.text)}</p></div></div>`).join('')}
+      ${list === null ? '<p class="muted">Loading…</p>' : list.map(commentHTML).join('') || '<p class="muted">No replies yet. Say something encouraging.</p>'}
     </div>
-    <form class="composer" id="commentForm" data-id="${p.id}"><input name="c" autocomplete="off" maxlength="300" placeholder="Add an encouraging reply" aria-label="Reply"><button class="iconbtn solid" aria-label="Send">${icon('send', 18)}</button></form>`;
+    <form class="composer" id="commentForm" data-id="${p.id}"><input name="c" autocomplete="off" maxlength="1000" placeholder="Add an encouraging reply" aria-label="Reply"><button class="iconbtn solid" aria-label="Send">${icon('send', 18)}</button></form>`;
   });
 };
-function addComment(form) {
-  const text = form.c.value.trim();
-  const p = S.posts.find(x => x.id === form.dataset.id);
-  if (!text || !p) return;
-  p.replies.push({ author: S.name, text, at: Date.now() });
-  save(); refreshOverlays(); render(true);
+async function addComment(form) {
+  const text = form.c.value.trim(), id = +form.dataset.id;
+  if (!text) return;
+  form.c.disabled = true;
+  try { await DB.comment(id, text.slice(0, 1000)); } catch (e) { form.c.disabled = false; return toast('Couldn’t post your reply'); }
+  await loadComments(id); loadCommunity();
 }
-ACT['post-del'] = el => { S.posts = S.posts.filter(p => p.id !== el.dataset.id); save(); closeOverlay(el.closest('.ov')); render(true); };
+ACT['comment-del'] = async el => {
+  try { await DB.deleteComment(+el.dataset.id); } catch (e) { return toast('Couldn’t delete'); }
+  const ov = el.closest('.ov'), form = ov && $('#commentForm', ov);
+  if (form) await loadComments(+form.dataset.id);
+  loadCommunity();
+};
+ACT['post-del'] = async el => {
+  try { await DB.deletePost(+el.dataset.id); } catch (e) { return toast('Couldn’t delete'); }
+  closeOverlay(el.closest('.ov')); FEED = (FEED || []).filter(p => p.id !== +el.dataset.id); render(true); loadCommunity();
+  toast('Post deleted');
+};
+
+ACT.report = el => {
+  const target = el.dataset.post ? `data-post="${el.dataset.post}"` : `data-comment="${el.dataset.comment}"`;
+  openOverlay(sheet(`<h2>Report this?</h2>
+    <p class="muted">Reports are anonymous. Anything reported by several members is hidden until it’s reviewed.</p>
+    <textarea id="repWhy" rows="3" maxlength="200" placeholder="What’s wrong with it? (optional)"></textarea>
+    <button class="btn red" data-act="report-send" ${target}>Report</button><button class="btn ghost" data-act="close">Cancel</button>`), 'sheet');
+};
+ACT['report-send'] = async el => {
+  const ov = el.closest('.ov');
+  el.disabled = true;
+  try {
+    await DB.report({ postId: el.dataset.post ? +el.dataset.post : null, commentId: el.dataset.comment ? +el.dataset.comment : null, reason: $('#repWhy', ov).value.trim() });
+    toast('Reported. Thanks for looking out for people.');
+  } catch (e) {
+    if (/duplicate|unique/.test(e.message)) toast('You’ve already reported this');
+    else if (/row-level security/.test(e.message)) toast('New accounts can report after their first day');
+    else toast('Couldn’t send the report');
+  }
+  closeOverlay(ov);
+};
 
 ACT.compose = () => {
   openOverlay(sheet(`<h2>New post</h2>
     <div class="chips" id="postTag">${['Win', 'Question', 'Tip', 'Reset'].map((t, i) => `<button class="chipbtn ${i ? '' : 'on'}" data-act="pick-chip">${t}</button>`).join('')}</div>
-    <input id="postTitle" maxlength="90" placeholder="Title" aria-label="Title">
-    <textarea id="postBody" rows="4" maxlength="800" placeholder="Share a win, a question or what you learned" aria-label="Post"></textarea>
+    <input id="postTitle" maxlength="120" placeholder="Title" aria-label="Title">
+    <textarea id="postBody" rows="4" maxlength="2000" placeholder="Share a win, a question or what you learned" aria-label="Post"></textarea>
     <button class="btn violet" data-act="post-save">Post</button>
-    <p class="muted sm">Demo only: posts are saved on this device and aren’t sent anywhere.</p>`), 'sheet');
+    <p class="muted sm">Other members see this under your username${ME ? ` (${esc(ME.username)})` : ''}. Be kind; posts that get reported may be hidden.</p>`), 'sheet');
 };
-ACT['post-save'] = el => {
+ACT['post-save'] = async el => {
   const ov = el.closest('.ov'), title = $('#postTitle', ov).value.trim(), body = $('#postBody', ov).value.trim();
   if (!title || !body) return toast('Add a title and a few words');
-  S.posts.unshift({ id: 'u' + Date.now(), author: S.name, streak: streakDays(), title, body, tag: $('#postTag .on', ov).textContent, votes: 1, comments: 0, at: Date.now(), mine: true, replies: [] });
-  save(); communityTab = 'forum'; communitySort = 'new';
-  closeOverlay(ov); render(); toast('Posted');
+  el.disabled = true;
+  try { await DB.post({ title: title.slice(0, 120), body: body.slice(0, 2000), tag: $('#postTag .on', ov).textContent }); }
+  catch (e) { el.disabled = false; return toast('Couldn’t post. Try again.'); }
+  communityTab = 'forum'; communitySort = 'new'; FEED = null;
+  closeOverlay(ov); go('community'); toast('Posted');
 };
 
 /* ---------- sounds (generated noise, no audio files) ---------- */

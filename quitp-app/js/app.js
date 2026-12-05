@@ -304,40 +304,59 @@ function libraryScreen() {
   </div>`;
 }
 
-function communityScreen() {
-  const r = mulberry32(new Date().getDate() * 97);
-  const online = 1200 + Math.floor(r() * 2400), todayPosts = 180 + Math.floor(r() * 400);
-  const rows = [...S.board, { name: S.name, days: streakDays(), me: true }].sort((a, b) => b.days - a.days);
-  const boardRow = (u, i) => `<div class="brow ${u.me ? 'me' : ''}"><span class="rank ${i < 3 ? 'top' : ''}">${i + 1}</span><span class="avatar" style="--h:${(u.name.length * 47 + i * 23) % 360}">${esc(u.name[0].toUpperCase())}</span><span class="bname">${esc(u.name)}${u.me ? ' <em>you</em>' : ''}</span><b>${u.days}d</b></div>`;
-  const myRank = rows.findIndex(u => u.me);
-  let body;
-  if (communityTab === 'forum') {
-    const posts = [...S.posts].sort(communitySort === 'new' ? (a, b) => b.at - a.at : (a, b) => b.votes - a.votes);
-    body = `<div class="seg sm"><button class="${communitySort === 'new' ? 'on' : ''}" data-act="csort" data-v="new">New</button><button class="${communitySort === 'top' ? 'on' : ''}" data-act="csort" data-v="top">Top</button></div>
-    ${posts.map(postCard).join('')}`;
-  } else {
-    body = `<div class="board">${rows.map(boardRow).join('')}</div>`;
+/* Community data comes from the server; it is not part of S. */
+let FEED = null, BOARD = null, STATS = null, COMM_ERR = false, COMM_LOADING = null;
+
+function loadCommunity() {
+  return COMM_LOADING || (COMM_LOADING = fetchCommunity().finally(() => { COMM_LOADING = null; }));
+}
+async function fetchCommunity() {
+  try {
+    const [feed, board, stats] = await Promise.all([DB.feed(communitySort), DB.leaderboard(), DB.stats()]);
+    FEED = feed; BOARD = board; STATS = stats; COMM_ERR = false;
+  } catch (e) {
+    COMM_ERR = true; FEED = FEED || []; BOARD = BOARD || []; STATS = STATS || { members: 0, postsToday: 0 };
   }
+  if (tab === 'community') render(true);
+  refreshOverlays();
+}
+
+const avatarHue = name => (name.length * 47 + name.charCodeAt(0) * 13) % 360;
+const boardRow = u => `<div class="brow ${u.me ? 'me' : ''}"><span class="rank ${u.rank <= 3 ? 'top' : ''}">${u.rank}</span><span class="avatar" style="--h:${avatarHue(u.username)}">${esc(u.username[0].toUpperCase())}</span><span class="bname">${esc(u.username)}${u.me ? ' <em>you</em>' : ''}</span><b>${u.days}d</b></div>`;
+
+function communityScreen() {
+  if (FEED === null) { loadCommunity(); }
+  const loading = FEED === null;
+  const rows = BOARD || [];
+  let body;
+  if (loading) body = '<p class="empty muted">Loading…</p>';
+  else if (communityTab === 'forum') {
+    body = `<div class="seg sm"><button class="${communitySort === 'new' ? 'on' : ''}" data-act="csort" data-v="new">New</button><button class="${communitySort === 'top' ? 'on' : ''}" data-act="csort" data-v="top">Top</button></div>
+    ${COMM_ERR ? '<p class="empty muted">Couldn’t load the community. Check your connection and try again.</p>' : ''}
+    ${FEED.map(postCard).join('') || (COMM_ERR ? '' : '<p class="empty muted">No posts yet. Be the first to share a win, a question or a tip.</p>')}`;
+  } else {
+    body = `<div class="board">${rows.map(boardRow).join('') || '<p class="empty muted">No members yet.</p>'}</div>`;
+  }
+  const top = rows.filter(u => u.rank <= 7), me = rows.find(u => u.me && u.rank > 7);
   return `
   <header class="topbar"><h2 class="title">Community</h2><button class="iconbtn solid" data-act="compose" aria-label="New post">${icon('plus')}</button></header>
   <div class="comm-grid"><div class="comm-main">
-  <div class="cstats"><div><b>${online.toLocaleString()}</b><span>online now</span></div><div><b>${todayPosts}</b><span>posts today</span></div><div><b>${S.posts.filter(p => p.mine).length}</b><span>by you</span></div></div>
+  <div class="cstats"><div><b>${STATS ? STATS.members.toLocaleString() : '–'}</b><span>members</span></div><div><b>${STATS ? STATS.postsToday : '–'}</b><span>posts today</span></div><div><b>${FEED ? FEED.filter(p => p.mine).length : '–'}</b><span>by you</span></div></div>
   <div class="seg"><button class="${communityTab === 'forum' ? 'on' : ''}" data-act="ctab" data-v="forum">Forum</button><button class="${communityTab === 'board' ? 'on' : ''}" data-act="ctab" data-v="board">Leaderboard</button></div>
   ${body}
   </div>
   <aside class="comm-side desk-only">
     <h4 class="sect">Top streaks</h4>
-    <div class="board">${rows.slice(0, 7).map(boardRow).join('')}${myRank >= 7 ? boardRow(rows[myRank], myRank) : ''}</div>
+    <div class="board">${top.map(boardRow).join('')}${me ? boardRow(me) : ''}</div>
     <button class="btn ghost" data-act="ctab" data-v="board">Full leaderboard</button>
   </aside></div>`;
 }
 
 function postCard(p) {
-  const v = S.votes[p.id];
   return `<article class="post" data-act="open-post" data-id="${p.id}">
-    <div class="post-head"><span class="avatar" style="--h:${(p.author.length * 47) % 360}">${esc(p.author[0].toUpperCase())}</span><span><b>${esc(p.author)}</b><small>${p.streak} day streak · ${ago(p.at)}</small></span><span class="ptag ${p.tag.toLowerCase()}">${p.tag}</span></div>
+    <div class="post-head"><span class="avatar" style="--h:${avatarHue(p.author)}">${esc(p.author[0].toUpperCase())}</span><span><b>${esc(p.author)}</b><small>${p.author_days} day streak · ${ago(Date.parse(p.created_at))}</small></span><span class="ptag ${esc(p.tag.toLowerCase())}">${esc(p.tag)}</span></div>
     <h3>${esc(p.title)}</h3><p>${esc(p.body)}</p>
-    <div class="post-foot"><button class="vote ${v ? 'on' : ''}" data-act="vote" data-id="${p.id}">${icon('up', 16)} ${p.votes + (v ? 1 : 0)}</button><span>${icon('chat', 16)} ${p.comments + p.replies.length}</span></div>
+    <div class="post-foot"><button class="vote ${p.voted ? 'on' : ''}" data-act="vote" data-id="${p.id}" aria-pressed="${p.voted}">${icon('up', 16)} ${p.votes}</button><span>${icon('chat', 16)} ${p.comments}</span></div>
   </article>`;
 }
 
@@ -414,20 +433,24 @@ function paintStars() {
 
 /* ---------- actions ---------- */
 const ACT = {
-  tab: el => go(el.dataset.v),
+  tab: el => { if (el.dataset.v === 'community') FEED = null; go(el.dataset.v); },
   'tab-library': () => go('library'),
   ctab: el => { communityTab = el.dataset.v; render(true); },
-  csort: el => { communitySort = el.dataset.v; render(true); },
+  csort: el => { communitySort = el.dataset.v; FEED = null; render(true); },
   mood: el => {
     S.checkins[today()] = +el.dataset.v; markTodo('checkin'); render(true);
     toast('Check-in saved');
   },
-  vote: (el, e) => {
+  vote: async (el, e) => {
     e.stopPropagation();
-    const id = el.dataset.id;
-    if (S.votes[id]) delete S.votes[id]; else S.votes[id] = 1;
-    save();
-    refreshOverlays(); render(true);
+    const p = (FEED || []).find(x => String(x.id) === el.dataset.id);
+    if (!p || el.disabled) return;
+    el.disabled = true;
+    const on = !p.voted;
+    p.voted = on; p.votes += on ? 1 : -1;       // show it straight away
+    render(true); refreshOverlays();
+    try { await DB.vote(p.id, on); } catch (e) { toast('Couldn’t save your vote'); }
+    loadCommunity();
   },
 };
 

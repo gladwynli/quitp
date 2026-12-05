@@ -644,3 +644,4 @@ input[type=range] { width: 100%; accent-color: var(--violet); }
 .auth-card form { display: flex; flex-direction: column; gap: 10px; text-align: left; }
 .btn.google { display: flex; align-items: center; justify-content: center; gap: 10px; }
 .errtx { color: #ff8a7a; font-size: 14px; min-height: 1.2em; }
+.link.sm { font-size: 12px; padding: 2px 0; }

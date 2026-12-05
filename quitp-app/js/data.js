@@ -130,30 +130,6 @@ const REMINDERS = [
   'Breathe out slowly. Longer than you breathe in.',
 ];
 
-const NAMES = ['ironwill', 'north_star', 'dayone_again', 'quietriver', 'mk_reboot', 'solace22', 'steadyhands', 'lowtide', 'brickbybrick', 'novawalker', 'greyhound', 'paperboat', 'tenmorehours', 'oakheart', 'kestrel', 'runsatdawn', 'plainjoe', 'atlas_up', 'fieldnotes', 'longgame', 'moss', 'ridgeline', 'undertow', 'candle'];
-
-const POST_TEMPLATES = [
-  ['Day {d}. Didn’t think I’d get here.', 'Used the panic button twice last night and went for a run instead. Woke up proud for the first time in a while.', 'Win'],
-  ['What do you do when it hits at 1am?', 'Days are fine. Nights are where I lose it. Looking for anything that has worked for someone else.', 'Question'],
-  ['Relapsed after {d} days. Back on it.', 'Not going to spiral this time. Reset the timer, wrote down the trigger (boredom, again) and I’m going to the gym.', 'Reset'],
-  ['Phone out of the bedroom changed everything', 'Bought a £6 alarm clock. That’s it. That’s the tip. {d} days.', 'Tip'],
-  ['Anyone else feel flat around week two?', 'Energy was great for the first week and now everything feels grey. Is this normal?', 'Question'],
-  ['{d} days and my focus is back', 'Read forty pages tonight without reaching for my phone. Small, but it’s been years.', 'Win'],
-  ['Told my brother', 'Was terrified. He just said “proud of you, how can I help”. Tell someone. It gets lighter.', 'Win'],
-  ['Cold showers: hype or help?', 'Tried it for a week. Doesn’t stop urges but it does snap me out of the loop long enough to choose.', 'Tip'],
-  ['First full week', 'Seven days. Longest since I was a teenager. Thanks to everyone posting here, reading these every night helps.', 'Win'],
-  ['Urges are shorter now', 'At the start they lasted an hour. On day {d} they’re maybe five minutes. Stick with it.', 'Tip'],
-  ['Slipped. Feeling rough.', 'Had {d} days. Stress at work and I folded. Writing it here so I don’t hide from it.', 'Reset'],
-  ['Replace, don’t just remove', 'Quitting left a hole in my evenings. Filled it with guitar. Find your thing.', 'Tip'],
-];
-
-const COMMENTS = [
-  'Proud of you. Keep going.', 'This is exactly where I was a month ago. It gets easier.', 'Needed to read this today, thank you.',
-  'One day at a time. You’ve got this.', 'Same here. Nights are the hardest part.', 'Huge. Don’t underestimate how big that is.',
-  'Reset isn’t failure. Back at it.', 'Saving this one.', 'The alarm clock tip is real, did the same.', 'We’re all rooting for you.',
-];
-
-
 function mulberry32(a) {
   return function () {
     a |= 0; a = a + 0x6D2B79F5 | 0;
