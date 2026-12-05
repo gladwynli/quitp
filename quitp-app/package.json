@@ -1,0 +1,11 @@
+{
+  "name": "quitp-app",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "devDependencies": {
+    "pg": "8.23.1"
+  }
+}
