@@ -50,7 +50,7 @@ function showSignIn(reason) {
     <h1 class="display">${reason === 'returning' ? 'Welcome back' : 'Save your progress'}</h1>
     <p class="lead">${reason === 'returning' ? 'Sign in to pick up where you left off.' : 'Sign in so your streak, journal and plan are kept safe and follow you to any device.'}</p>
     <button class="btn white google" data-act="google">${GOOGLE_ICON}Continue with Google</button>
-    <p class="muted sm">We only use your Google account to sign you in. Other members only ever see the username you choose.</p>
+    <p class="muted sm">We only use your Google account to sign you in. Other members only ever see the username you choose. <a class="link sm" href="/privacy.html" target="_blank" rel="noopener">Privacy</a></p>
     ${reason === 'returning' ? '<button class="link" data-act="auth-quiz">New here? Take the quiz</button>' : ''}`), 'full auth');
 }
 
