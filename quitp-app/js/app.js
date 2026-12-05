@@ -90,6 +90,7 @@ const ICONS = {
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>',
   send: '<path d="M4 12 20 4l-6 16-3-7z"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
+  spark: '<path d="M10 4 11.800 9.200 17 11l-5.200 1.800L10 18l-1.800-5.200L3 11l5.200-1.800z"/><path d="M18.500 3v4M16.500 5h4M19 16v3M17.500 17.500h3"/>',
   star: '<path d="m12 3 2.700 5.800 6.300.800-4.600 4.400 1.200 6.300L12 17.200 6.400 20.300l1.200-6.300L3 9.600l6.300-.800z"/>',
 };
 const icon = (n, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -149,7 +150,7 @@ function lineChart(vals, max = 5, color = '#43dcf0') {
 }
 
 /* ---------- screens ---------- */
-const TABS = [['home', 'Home', 'home'], ['progress', 'Progress', 'chart'], ['library', 'Library', 'book'], ['community', 'Community', 'users'], ['profile', 'Profile', 'user']];
+const TABS = [['home', 'Home', 'home'], ['progress', 'Progress', 'chart'], ['unwrapped', 'Unwrapped', 'spark'], ['library', 'Library', 'book'], ['community', 'Community', 'users'], ['profile', 'Profile', 'user']];
 
 function weekRow() {
   const now = new Date(), dow = (now.getDay() + 6) % 7;
@@ -387,7 +388,7 @@ function profileScreen() {
   <p class="foot muted sm">QUITP prototype · not medical advice</p>`;
 }
 
-const SCREENS = { home: homeScreen, progress: progressScreen, library: libraryScreen, community: communityScreen, profile: profileScreen };
+const SCREENS = { home: homeScreen, progress: progressScreen, unwrapped: () => unwrappedScreen(), library: libraryScreen, community: communityScreen, profile: profileScreen };
 
 function render(keepScroll) {
   const view = $('#view'), top = view.scrollTop;
@@ -395,6 +396,7 @@ function render(keepScroll) {
   $('#app').dataset.tab = tab;
   view.scrollTop = keepScroll ? top : 0;
   $('#tabbar').innerHTML = TABS.map(([id, label, ic]) => `<button class="${tab === id ? 'on' : ''}" data-act="tab" data-v="${id}" ${tab === id ? 'aria-current="page"' : ''}>${icon(ic, 22)}<span>${label}</span></button>`).join('');
+  mountUnwrapped();   // starts the story when its tab is showing, drops it otherwise
 }
 
 function go(t) { tab = t; render(); }

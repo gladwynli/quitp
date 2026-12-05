@@ -201,8 +201,8 @@ input[type=range] { width: 100%; accent-color: var(--violet); }
 @keyframes pulse { 50% { box-shadow: 0 0 44px -2px var(--red); } }
 
 /* ---------- tab bar ---------- */
-.tabbar { position: absolute; left: 0; right: 0; bottom: 0; height: var(--tab); display: grid; grid-template-columns: repeat(5, 1fr); padding: 6px 6px 12px; background: rgba(10, 10, 15, .86); backdrop-filter: blur(18px); border-top: 1px solid var(--line); z-index: 3; }
-.tabbar button { display: grid; justify-items: center; align-content: center; gap: 3px; font-size: 11px; font-weight: 600; color: rgba(255, 255, 255, .45); border-radius: 14px; }
+.tabbar { position: absolute; left: 0; right: 0; bottom: 0; height: var(--tab); display: grid; grid-template-columns: repeat(6, 1fr); padding: 6px 4px 12px; background: rgba(10, 10, 15, .86); backdrop-filter: blur(18px); border-top: 1px solid var(--line); z-index: 3; }
+.tabbar button { display: grid; justify-items: center; align-content: center; gap: 3px; min-width: 0; font-size: 10.500px; font-weight: 600; color: rgba(255, 255, 255, .45); border-radius: 14px; }
 .tabbar button.on { color: #fff; }
 .tabbar button.on svg { color: var(--violet2); filter: drop-shadow(0 0 8px var(--violet)); }
 
@@ -641,4 +641,133 @@ input[type=range] { width: 100%; accent-color: var(--violet); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; }
+}
+
+/* ---------- Unwrapped tab: a tap-through story ---------- */
+/* One tall card: edge to edge on a phone, phone-shaped on a desktop. Sizes inside are in cqw so it scales as one piece. */
+.app[data-tab="unwrapped"] #view { padding: 0; overflow: hidden; }
+.s-unwrapped { height: 100%; max-width: none; display: grid; place-items: center; container-type: size; }
+.uw { --h: min(100cqh, 920px); position: relative; height: var(--h); width: min(100cqw, calc(var(--h) * 9 / 16)); overflow: hidden; container-type: size; background: #101010; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.uw h1, .uw h2, .uw p, .uw ul { margin: 0; padding: 0; list-style: none; }
+@media (min-width: 900px) {
+  .app[data-tab="unwrapped"] #view { padding: 24px; }
+  .uw { border-radius: 28px; box-shadow: 0 30px 90px rgb(0 0 0 / .6); }
+}
+
+/* Progress segments and the top row */
+.uw-segs { position: absolute; z-index: 6; inset: 3cqw 4cqw auto; display: flex; gap: 1cqw; }
+.uw-segs i { flex: 1; height: 3px; border-radius: 3px; background: color-mix(in srgb, var(--chrome, #fff) 26%, transparent); overflow: hidden; }
+.uw-segs i b { display: block; height: 100%; width: 0; background: var(--chrome, #fff); border-radius: inherit; }
+.uw-segs i.done b { width: 100%; }
+.uw-segs i.now b { animation: uw-seg var(--secs, 4s) linear forwards; }
+.uw.is-held .uw-segs i.now b { animation-play-state: paused; }
+@keyframes uw-seg { to { width: 100%; } }
+.uw-chrome { position: absolute; z-index: 6; inset: 7cqw 4cqw auto; display: flex; align-items: center; justify-content: space-between; color: var(--chrome, #fff); pointer-events: none; }
+.uw-mark { font: 800 2.9cqw/1 var(--body); letter-spacing: .22em; }
+
+/* Tap zones: left third goes back, the rest goes on. Hold anywhere to pause. */
+.uw-tap { position: absolute; z-index: 4; top: 0; bottom: 0; }
+.uw-tap.prev { left: 0; width: 32%; }
+.uw-tap.next { right: 0; width: 68%; }
+.uw-tap:focus-visible { outline: 2px solid #fff; outline-offset: -6px; }
+
+/* Slides */
+.uw-slide { --bg: #101010; --fg: #fff; --pop: #c9f560; position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 3.2cqw; padding: 20cqw 8cqw 14cqw; background: var(--bg); color: var(--fg); opacity: 0; visibility: hidden; transition: opacity .35s ease, visibility 0s .35s; overflow: hidden; }
+.uw-slide.is-on { opacity: 1; visibility: visible; transition: opacity .35s ease; z-index: 2; }
+.uw-slide > * { position: relative; z-index: 1; }
+.uw-r { opacity: 0; }
+.uw-slide.is-on .uw-r { animation: uw-rise .75s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * .22s + .2s); }
+@keyframes uw-rise { from { opacity: 0; transform: translateY(7cqw) scale(.96); } to { opacity: 1; transform: none; } }
+
+.uw-head { font: 800 11.5cqw/1.04 var(--body); letter-spacing: -.035em; text-wrap: balance; }
+.uw-head em, .uw-big em { font-style: normal; color: var(--pop); }
+.uw-big { font: 400 40cqw/.98 var(--display); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.uw-big.huge { font-size: 50cqw; }
+.uw-big.pct { font-size: 34cqw; }
+.uw-big.mid { font-size: 27cqw; }
+.uw-big.sm { font-size: 19cqw; line-height: 1.04; }
+.uw-note { font: 600 3cqw/1.4 var(--body); letter-spacing: .04em; opacity: .62; }
+
+/* Background shapes */
+.uw-deco { position: absolute !important; z-index: 0 !important; pointer-events: none; }
+.uw-burst { width: 150cqw; aspect-ratio: 1; border-radius: 50%; background: repeating-conic-gradient(var(--pop) 0 5deg, transparent 5deg 10deg); -webkit-mask: radial-gradient(circle, transparent 0 22%, #000 22.5% 70%, transparent 70.5%); mask: radial-gradient(circle, transparent 0 22%, #000 22.5% 70%, transparent 70.5%); opacity: .3; animation: uw-spin 70s linear infinite; }
+.uw-rings { width: 130cqw; aspect-ratio: 1; border-radius: 50%; background: repeating-radial-gradient(circle, transparent 0 4.2cqw, var(--pop) 4.2cqw 5cqw); opacity: .28; animation: uw-breathe 9s ease-in-out infinite alternate; }
+.uw-blob { width: 78cqw; aspect-ratio: 1; background: var(--pop); border-radius: 62% 38% 46% 54% / 44% 58% 42% 56%; opacity: .9; animation: uw-morph 14s ease-in-out infinite alternate, uw-spin 60s linear infinite; }
+.uw-stripes { width: 200cqw; height: 34cqw; background: repeating-linear-gradient(90deg, var(--pop) 0 5cqw, transparent 5cqw 10cqw); opacity: .3; transform: rotate(-18deg); animation: uw-slide 5s linear infinite; }
+@keyframes uw-spin { to { rotate: 360deg; } }
+@keyframes uw-breathe { from { scale: .9; } to { scale: 1.08; } }
+@keyframes uw-morph { to { border-radius: 40% 60% 58% 42% / 56% 40% 60% 44%; } }
+@keyframes uw-slide { to { background-position: 10cqw 0; } }
+
+/* Themes */
+.uw-slide.t-ink    { --bg: #0e0e0e; --fg: #f6f1e6; --pop: #c9f560; }
+.uw-slide.t-coral  { --bg: #ff4f38; --fg: #1d0a05; --pop: #fff1d6; }
+.uw-slide.t-cream  { --bg: #f4ead5; --fg: #17130d; --pop: #ff4f38; }
+.uw-slide.t-blue   { --bg: #2a3cff; --fg: #ffffff; --pop: #f4ff5e; }
+.uw-slide.t-wine   { --bg: #7a0f1f; --fg: #ffe9e4; --pop: #ffb44c; }
+.uw-slide.t-forest { --bg: #0c3327; --fg: #eafff2; --pop: #8cf2bd; }
+.uw-slide.t-lime   { --bg: #c9f560; --fg: #10200a; --pop: #0c3327; }
+.uw-slide.t-gold   { --bg: #f2c230; --fg: #1c1500; --pop: #7a0f1f; }
+.uw-slide.t-teal   { --bg: #0b4f58; --fg: #e6fbff; --pop: #7ef0e0; }
+.uw-slide.t-plum   { --bg: #5b1040; --fg: #ffe6f4; --pop: #ff9db8; }
+
+/* Day-blocks */
+.uw-days { display: grid; grid-template-columns: repeat(var(--cols, 9), 1fr); gap: 1.6cqw; }
+.uw-days i { aspect-ratio: 1; border-radius: 1.6cqw; background: color-mix(in srgb, var(--fg) 12%, transparent); overflow: hidden; }
+.uw-days i b { display: block; height: 100%; width: var(--w, 100%); background: var(--pop); transform: scaleX(0); transform-origin: left; }
+.uw-slide.is-on .uw-days i b { animation: uw-fill .4s ease-out forwards; animation-delay: calc(1s + var(--n) * .12s); }
+@keyframes uw-fill { to { transform: none; } }
+
+/* Before and after */
+.uw-versus { display: grid; grid-template-columns: 1fr 1fr; gap: 3cqw; align-items: end; height: 44cqw; }
+.uw-versus div { display: grid; grid-template-rows: 1fr auto auto; gap: 1.4cqw; height: 100%; }
+.uw-versus i { align-self: end; height: calc(var(--v) * 1%); min-height: 1.2cqw; border-radius: 3cqw; background: var(--pop); transform: scaleY(0); transform-origin: bottom; }
+.uw-versus div:first-child i { background: color-mix(in srgb, var(--fg) 35%, transparent); }
+.uw-slide.is-on .uw-versus i { animation: uw-grow .8s cubic-bezier(.2, .8, .2, 1) .8s forwards; }
+.uw-slide.is-on .uw-versus div:last-child i { animation-delay: 1.3s; }
+@keyframes uw-grow { to { transform: none; } }
+.uw-versus b { font: 800 9cqw/1 var(--body); letter-spacing: -.04em; }
+
+/* The year as dots */
+.uw-dots { display: grid; grid-template-columns: repeat(27, 1fr); gap: .9cqw; }
+.uw-dots i { aspect-ratio: 1; border-radius: 50%; background: color-mix(in srgb, var(--fg) 14%, transparent); }
+.uw-dots i.c { background: var(--pop); opacity: 0; }
+.uw-dots i.w { background: #ff4f38; }
+.uw-dots i.f { background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 18%, transparent); }
+.uw-slide.is-on .uw-dots i.c { animation: uw-pop .3s ease-out forwards; animation-delay: calc(.7s + var(--n) * .007s); }
+@keyframes uw-pop { from { opacity: 0; scale: .2; } to { opacity: 1; scale: 1; } }
+
+/* Rising line */
+.uw-line { width: 100%; height: auto; overflow: visible; }
+.uw-line path.l { fill: none; stroke: var(--pop); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.uw-line path.a { fill: var(--pop); opacity: 0; }
+.uw-line circle { fill: var(--bg); stroke: var(--pop); stroke-width: 4; opacity: 0; }
+.uw-line text { fill: var(--fg); font: 700 11px var(--body); letter-spacing: .08em; opacity: .6; }
+.uw-slide.is-on .uw-line path.l { animation: uw-draw 1.6s cubic-bezier(.4, 0, .2, 1) .8s forwards; }
+.uw-slide.is-on .uw-line path.a { animation: uw-fade .8s ease-out 1.9s forwards; }
+.uw-slide.is-on .uw-line circle { animation: uw-show .3s ease-out forwards; animation-delay: calc(.9s + var(--n) * .26s); }
+@keyframes uw-draw { to { stroke-dashoffset: 0; } }
+@keyframes uw-fade { to { opacity: .16; } }
+@keyframes uw-show { to { opacity: 1; } }
+.uw-fromto { display: flex; align-items: baseline; gap: 3cqw; }
+.uw-fromto s { text-decoration: none; font: 400 17cqw/1 var(--display); opacity: .45; }
+.uw-fromto span { font: 800 8cqw/1 var(--body); opacity: .5; }
+
+/* The last card */
+.uw-recap { display: grid; gap: 3cqw; padding: 6cqw; border-radius: 6cqw; background: var(--pop); color: #10200a; }
+.uw-recap ul { display: grid; gap: 0; }
+.uw-recap li { display: flex; justify-content: space-between; align-items: baseline; gap: 3cqw; padding: 2.8cqw 0; border-top: 1px solid rgb(16 32 10 / .2); font: 600 4.6cqw/1.2 var(--body); }
+.uw-recap li b { font: 800 7cqw/1 var(--body); letter-spacing: -.03em; }
+.uw-acts { display: flex; gap: 2.4cqw; z-index: 5 !important; }
+.uw-acts > * { flex: 1; padding: 3.6cqw 2cqw; border-radius: 99px; text-align: center; font: 800 3.6cqw/1 var(--body); letter-spacing: .04em; }
+.uw-acts .solid { background: var(--fg); color: var(--bg); }
+.uw-acts .line-btn { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--fg) 40%, transparent); }
+
+/* With motion off nothing animates in, so everything starts in its finished state and the story moves on taps only */
+@media (prefers-reduced-motion: reduce) {
+  .uw-r, .uw-dots i.c, .uw-line circle { opacity: 1; }
+  .uw-days i b, .uw-versus i { transform: none; }
+  .uw-line path.l { stroke-dashoffset: 0; }
+  .uw-line path.a { opacity: .16; }
+  .uw-segs i.now b { width: 100%; }
 }
