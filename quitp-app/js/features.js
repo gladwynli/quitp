@@ -1,5 +1,5 @@
 'use strict';
-/* Overlays and features: pledge, breathing, reset, panic, Sage chat, journal,
+/* Overlays and features: pledge, breathing, reset, panic, journal,
    blocker, orbs, lessons, community posts, sounds, profile edits. */
 
 /* ---------- overlay plumbing ---------- */
@@ -141,7 +141,6 @@ ACT['confirm-reset'] = el => {
 /* ---------- more menu ---------- */
 ACT.more = () => {
   const items = [
-    ['open-chat', 'chat', 'Talk to Sage', 'Scripted companion for hard moments'],
     ['open-journal', 'pen', 'Journal', `${S.journal.length} entries`],
     ['open-orbs', 'trophy', 'Achievements', `${ORBS.filter(o => streakDays() >= o.days).length} of ${ORBS.length} orbs`],
     ['open-challenge', 'target', '28-day challenge', `Day ${Math.min(28, streakDays())} of 28`],
@@ -208,48 +207,15 @@ ACT['panic-help'] = () => {
     <p class="muted">Pick one. Any of them is better than staying where you are.</p>
     <div class="list flat">
       <button class="item" data-act="meditate" data-from-sheet="1"><span class="item-ic violet">${icon('leaf')}</span><span class="item-tx"><b>Breathe for 60 seconds</b><small>Slow the body down first</small></span>${icon('chev', 18)}</button>
-      <button class="item" data-act="open-chat" data-from-sheet="1"><span class="item-ic cyan">${icon('chat')}</span><span class="item-tx"><b>Talk to Sage</b><small>Say what’s going on</small></span>${icon('chev', 18)}</button>
+      <button class="item" data-act="journal-new" data-from-sheet="1"><span class="item-ic cyan">${icon('pen')}</span><span class="item-tx"><b>Write it down</b><small>Name the urge and what set it off</small></span>${icon('chev', 18)}</button>
       <button class="item" data-act="open-reasons" data-from-sheet="1"><span class="item-ic red">${icon('heart')}</span><span class="item-tx"><b>Read my why</b><small>In your own words</small></span>${icon('chev', 18)}</button>
       <button class="item" data-act="urge-passed"><span class="item-ic green">${icon('check')}</span><span class="item-tx"><b>It passed</b><small>Log the win and carry on</small></span>${icon('chev', 18)}</button>
     </div>`), 'sheet');
 };
 ACT['urge-passed'] = () => { closeAll(); toast('Urge beaten. That’s how it’s done.'); };
 
-/* ---------- Sage (scripted chat) ---------- */
-function sageReply(text) {
-  const t = text.toLowerCase();
-  if (/(suicid|kill myself|end it all|hurt myself|self.?harm)/.test(t)) return 'That sounds really heavy, and I’m only a scripted demo, so please reach out to someone who can actually help right now: a local emergency number or a crisis line in your country, or a person you trust. You deserve real support.';
-  if (/(relaps|slipped|failed|gave in)/.test(t)) return 'Thank you for saying it rather than hiding it. A slip is one moment, not the whole story. What was happening in the hour before? Naming the trigger is the most useful thing you can do right now.';
-  if (/(urge|tempt|crav|horny|want to watch)/.test(t)) return 'Okay. Urges peak and fall, usually inside ten to twenty minutes. Stand up and change rooms if you can. Want to do sixty seconds of slow breathing with me? Tap Meditate on the home screen and come back after.';
-  if (/(bored|nothing to do)/.test(t)) return 'Boredom is the most common trigger there is. Pick something you can start in under a minute: push-ups, a shower, a walk round the block. What’s one thing within reach?';
-  if (/(stress|anxious|anxiety|overwhelm|work|exam)/.test(t)) return 'Stress makes the old habit look like relief. It isn’t — it just postpones the feeling and adds another one. Try breathing out for longer than you breathe in, five times. What’s the main thing weighing on you?';
-  if (/(lonely|alone|no one|nobody)/.test(t)) return 'Loneliness is hard, and the habit pretends to fix it. Is there one person you could message right now, even just to say hi? The Community tab is full of people on this exact road too.';
-  if (/(night|bed|sleep|tired|late)/.test(t)) return 'Late and tired is when most slips happen. If you can, put the phone to charge in another room right now and let tomorrow’s you deal with the rest. Can you do that?';
-  if (/(thank|thanks|better|helped|okay now|passed)/.test(t)) return 'That’s a real win. Every urge you ride out makes the next one a little easier. I’m here whenever you need me.';
-  if (/(why|reason|point)/.test(t)) return `Here’s what you wrote when you started: “${S.reasons}” Does that still feel true?`;
-  if (/^(hi|hey|hello|yo)\b/.test(t)) return `Hey ${S.name}. ${streakDays()} days in. How are you doing right now, honestly?`;
-  const generic = ['Tell me a bit more. What’s going on around you right now?', 'I hear you. What would the version of you a week from now want you to do in the next ten minutes?', 'That makes sense. What usually helps, even a little, when it feels like this?'];
-  return generic[text.length % generic.length];
-}
-
-function chatPage() {
-  return `${pageHead('Sage', '<span class="demo-tag">scripted demo</span>')}
-  <div class="page-body chat" id="chatLog">${S.chat.map(m => `<div class="bubble ${m.me ? 'me' : ''}">${esc(m.text)}</div>`).join('')}</div>
-  <div class="quick">${['I’m having an urge', 'I’m bored', 'I can’t sleep', 'I relapsed'].map(q => `<button class="chipbtn" data-act="chat-quick">${q}</button>`).join('')}</div>
-  <form class="composer" id="chatForm"><input id="chatInput" autocomplete="off" maxlength="400" placeholder="Message Sage" aria-label="Message Sage"><button class="iconbtn solid" aria-label="Send">${icon('send', 18)}</button></form>`;
-}
-function scrollChat() { const l = $('#chatLog'); if (l) l.scrollTop = l.scrollHeight; }
-function sendChat(text) {
-  text = text.trim().slice(0, 400);
-  if (!text) return;
-  S.chat.push({ me: true, text }); save(); refreshOverlays(); scrollChat();
-  setTimeout(() => { S.chat.push({ me: false, text: sageReply(text) }); save(); refreshOverlays(); scrollChat(); }, 700);
-}
-ACT['open-chat'] = () => { openPage(chatPage, 'chatov'); scrollChat(); };
-ACT['chat-quick'] = el => sendChat(el.textContent);
 document.addEventListener('submit', e => {
   e.preventDefault();
-  if (e.target.id === 'chatForm') { const inp = $('#chatInput'); sendChat(inp.value); const again = $('#chatInput'); if (again) again.focus(); }
   if (e.target.id === 'commentForm') addComment(e.target);
   if (e.target.id === 'blockForm') addBlocked(e.target);
 });
@@ -280,7 +246,7 @@ ACT['journal-del'] = el => { S.journal = S.journal.filter(j => j.id !== el.datas
 const BLOCK_CATS = [['adult', 'Adult sites', 'Known explicit domains'], ['dating', 'Dating and hookup apps', 'Common trigger apps'], ['social', 'Explicit social feeds', 'Filters flagged accounts and tags'], ['gambling', 'Gambling', 'Betting and casino sites']];
 function blockerPage() {
   const b = S.blocker;
-  return `${pageHead('Content blocker', '<span class="demo-tag">interface demo</span>')}
+  return `${pageHead('Content blocker', '<span class="demo-tag">list only</span>')}
   <div class="page-body">
     <section class="card shieldcard ${b.on ? 'on' : ''}">
       <span class="badge-ic ${b.on ? 'green' : ''}">${icon('shield', 34)}</span>
@@ -293,7 +259,7 @@ function blockerPage() {
     <h4 class="sect">Your blocklist</h4>
     <form class="composer inline" id="blockForm"><input name="d" autocomplete="off" maxlength="80" placeholder="Add a site, e.g. example.com" aria-label="Site to block"><button class="iconbtn solid" aria-label="Add">${icon('plus', 18)}</button></form>
     <div class="list">${b.custom.map((d, i) => `<div class="item"><span class="item-tx"><b>${esc(d)}</b></span><button class="iconbtn" data-act="block-del" data-i="${i}" aria-label="Remove ${esc(d)}">${icon('x', 16)}</button></div>`).join('') || '<p class="empty muted">No custom sites yet.</p>'}</div>
-    <p class="muted sm foot">This prototype shows the blocker screens only. It does not filter any traffic.</p>
+    <p class="muted sm foot">A website can’t block other sites, so this saves your list and settings only. Use your phone’s or browser’s built-in content filters to enforce it.</p>
   </div>`;
 }
 ACT['open-blocker'] = () => openPage(blockerPage);
@@ -341,7 +307,7 @@ ACT['open-challenge'] = () => openPage(challengePage);
 /* ---------- my why ---------- */
 ACT['open-reasons'] = () => {
   openOverlay(sheet(`<span class="badge-ic red">${icon('heart', 30)}</span><h2>Why you started</h2>
-    <blockquote class="big">${esc(S.reasons)}</blockquote>
+    <blockquote class="big">${esc(S.reasons) || 'You haven’t written it yet.'}</blockquote>
     <button class="btn ghost" data-act="edit-profile" data-from-sheet="1">Edit</button>
     <button class="btn violet" data-act="close">I remember</button>`), 'sheet centered');
 };

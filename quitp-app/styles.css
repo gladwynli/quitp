@@ -350,12 +350,7 @@ input[type=range] { width: 100%; accent-color: var(--violet); }
 .panic-streak { display: inline-flex; gap: 7px; align-items: center; padding: 8px 16px; border-radius: 99px; background: rgba(0, 0, 0, .3); font-weight: 600; }
 .panic-actions { padding: 0 var(--pad) 24px; }
 
-/* ---------- chat ---------- */
-.chat { display: flex; flex-direction: column; gap: 8px; }
-.bubble { max-width: 84%; padding: 11px 14px; border-radius: 18px 18px 18px 5px; background: var(--card2); align-self: flex-start; animation: rise .25s ease; }
-.bubble.me { align-self: flex-end; background: var(--violet); border-radius: 18px 18px 5px 18px; }
-@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
-.quick { display: flex; gap: 8px; overflow-x: auto; padding: 8px var(--pad); scrollbar-width: none; flex: none; }
+/* ---------- composer ---------- */
 .composer { display: flex; gap: 8px; padding: 8px var(--pad) 18px; align-items: center; flex: none; }
 .composer input { border-radius: 99px !important; }
 .composer.inline { padding: 0 0 10px; }
@@ -424,7 +419,6 @@ input[type=range] { width: 100%; accent-color: var(--violet); }
 .pips { display: flex; gap: 7px; margin-top: 10px; }
 .pips i { width: 8px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, .3); }
 .pips i.on { background: #fff; width: 22px; border-radius: 99px; }
-.review p { font-family: var(--round); font-weight: 600; font-size: 16px; }
 .stars { color: var(--gold); display: inline-flex; gap: 1px; }
 .stars svg { fill: currentColor; }
 .pathchart { width: 100%; height: auto; margin-top: 6px; }
@@ -597,8 +591,6 @@ input[type=range] { width: 100%; accent-color: var(--violet); }
   .sym-group .sect { margin-top: 0; }
   .opt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 24px; }
   .opt-grid .check-opt { margin-top: 0; padding: 18px; }
-  .review-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; margin-top: 26px; }
-  .review-grid .card { margin-top: 0; padding: 24px; }
   .panic-actions, .pledge .center-col, .breathe .center-col, .panicov .center-col { width: 100%; max-width: 480px; margin-inline: auto; }
   .panic-head { padding: 24px 32px; }
   .panic-actions { padding-bottom: 44px; }

@@ -61,13 +61,6 @@ const BENEFITS = [
   { t: 'People on the same road', b: 'Read wins, post your own and climb the leaderboard alongside others who are quitting too.', icon: 'users' },
 ];
 
-/* Fictional sample reviews for the prototype. */
-const TESTIMONIALS = [
-  { n: 'Marcus, 27', d: 41, t: 'The timer sounds like a small thing. It isn’t. I didn’t want to see it go back to zero.' },
-  { n: 'Dev, 22', d: 18, t: 'I hit the panic button nine times in my first week. Ninth time I realised the urges were getting shorter.' },
-  { n: 'Tomás, 31', d: 96, t: 'Three months in. I sleep better and I’m actually present at dinner.' },
-];
-
 const LESSONS = [
   { id: 'l1', cat: 'Basics', min: 3, title: 'How an urge actually works', hue: 265, body: [
     'An urge is a wave, not a command. It builds, it peaks, and it falls away again — usually within ten to twenty minutes if you don’t feed it.',
@@ -160,7 +153,6 @@ const COMMENTS = [
   'Reset isn’t failure. Back at it.', 'Saving this one.', 'The alarm clock tip is real, did the same.', 'We’re all rooting for you.',
 ];
 
-const SAGE_INTRO = 'Hey, I’m Sage. I’m a scripted demo companion, not a real AI or a therapist — but I’m here whenever an urge shows up. What’s going on right now?';
 
 function mulberry32(a) {
   return function () {

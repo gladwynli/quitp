@@ -169,7 +169,6 @@ function homeScreen() {
     <h2 class="title desk-only">Welcome back, ${esc(S.name)}</h2>
     <div class="top-actions">
       <button class="chip" data-act="open-orbs" aria-label="Achievements">${icon('flame', 16)}<b>${streakDays()}</b></button>
-      <button class="iconbtn" data-act="open-chat" aria-label="Talk to Sage">${icon('chat')}</button>
     </div>
   </header>
   <div class="home-grid"><div class="home-main">
@@ -298,7 +297,7 @@ function libraryScreen() {
   </div></div>
   <h4 class="sect">Tools</h4>
   <div class="tiles">
-    <button data-act="open-chat">${icon('chat', 24)}<b>Sage</b><small>Talk it through</small></button>
+    <button data-act="open-orbs">${icon('trophy', 24)}<b>Orbs</b><small>${ORBS.filter(o => streakDays() >= o.days).length} of ${ORBS.length}</small></button>
     <button data-act="open-journal">${icon('pen', 24)}<b>Journal</b><small>${S.journal.length} entries</small></button>
     <button data-act="open-blocker">${icon('shield', 24)}<b>Blocker</b><small>${S.blocker.on ? 'On' : 'Off'}</small></button>
     <button data-act="open-reasons">${icon('heart', 24)}<b>My why</b><small>Read it back</small></button>
@@ -355,7 +354,7 @@ function profileScreen() {
     <div class="stat"><b>${ORBS.filter(o => d >= o.days).length}/${ORBS.length}</b><span>Orbs</span></div>
   </div>
   <h4 class="sect">My why</h4>
-  <section class="card why" data-act="open-reasons"><p>${esc(S.reasons)}</p></section>
+  <section class="card why" data-act="${S.reasons ? 'open-reasons' : 'edit-profile'}"><p>${S.reasons ? esc(S.reasons) : '<span class="muted">Tap to write down why you’re quitting. You’ll see it in the hard moments.</span>'}</p></section>
   </div><div class="prof-side">
   <div class="row between sect-row"><h4 class="sect">Your orbs</h4><button class="link" data-act="open-orbs">See all</button></div>
   <div class="hscroll orbs">${ORBS.map(o => `<button class="orbcell ${d >= o.days ? '' : 'locked'}" data-act="open-orbs">${orbHTML(o, 62, 'still')}<b>${o.name}</b><small>${o.days ? o.days + (o.days === 1 ? ' day' : ' days') : 'Start'}</small></button>`).join('')}</div>

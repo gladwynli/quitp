@@ -153,13 +153,6 @@ const OB_STEPS = [
       </div>
     </div>`, { foot: obBtn('Next') })),
 
-  /* 24 reviews */
-  () => obShell(`
-      <h1 class="display">What it feels like</h1>
-      <p class="muted sm">Sample reviews written for this prototype.</p>
-      <div class="review-grid">${TESTIMONIALS.map(t => `<article class="card review"><div class="row between"><b>${t.n}</b><span class="stars">${icon('star', 14).repeat(5)}</span></div><p>“${t.t}”</p><small class="muted">${t.d} day streak</small></article>`).join('')}</div>`,
-    { foot: obBtn('Next') }),
-
   /* 25 path chart */
   () => obShell(`<div class="center-col ob-split">
       <div class="ob-copy">
@@ -224,7 +217,7 @@ const OB_STEPS = [
       <div class="ob-art"><div class="tilt small">${memberCard(0)}</div></div>
       <div class="ob-copy">
       <h1 class="display center">Become a member</h1>
-      <ul class="paylist">${['Live streak timer and orbs', 'Panic Button and breathing', 'Lessons, journal and Sage', 'Community and leaderboard'].map(t => `<li>${icon('check', 16)}${t}</li>`).join('')}</ul>
+      <ul class="paylist">${['Live streak timer and orbs', 'Panic Button and breathing', 'Lessons and journal', 'Community and leaderboard'].map(t => `<li>${icon('check', 16)}${t}</li>`).join('')}</ul>
       <div class="plans">${plans.map(([id, n, price, sub, badge]) => `<button class="plan ${OB.plan === id ? 'on' : ''}" data-act="ob-plan" data-v="${id}">${badge ? `<em>${badge}</em>` : ''}<b>${n}</b><span class="price">${price}</span><small>${sub}</small></button>`).join('')}</div>
       </div>
     </div>`,
