@@ -1,5 +1,5 @@
 'use strict';
-/* Overlays and features: pledge, breathing, reset, panic, Sage chat, journal,
+/* Overlays and features: pledge, breathing, reset, panic, journal,
    blocker, orbs, lessons, community posts, sounds, profile edits. */
 
 /* ---------- overlay plumbing ---------- */
@@ -135,12 +135,12 @@ ACT['confirm-reset'] = el => {
   save();
   closeAll(); render();
   toast('Timer reset. Day one starts now.');
+  DB.resetStreak().then(at => { S.startAt = at; render(true); }).catch(() => toast('Couldn’t reach the server. Your reset is saved on this device.'));
 };
 
 /* ---------- more menu ---------- */
 ACT.more = () => {
   const items = [
-    ['open-chat', 'chat', 'Talk to Sage', 'Scripted companion for hard moments'],
     ['open-journal', 'pen', 'Journal', `${S.journal.length} entries`],
     ['open-orbs', 'trophy', 'Achievements', `${ORBS.filter(o => streakDays() >= o.days).length} of ${ORBS.length} orbs`],
     ['open-challenge', 'target', '28-day challenge', `Day ${Math.min(28, streakDays())} of 28`],
@@ -207,48 +207,15 @@ ACT['panic-help'] = () => {
     <p class="muted">Pick one. Any of them is better than staying where you are.</p>
     <div class="list flat">
       <button class="item" data-act="meditate" data-from-sheet="1"><span class="item-ic violet">${icon('leaf')}</span><span class="item-tx"><b>Breathe for 60 seconds</b><small>Slow the body down first</small></span>${icon('chev', 18)}</button>
-      <button class="item" data-act="open-chat" data-from-sheet="1"><span class="item-ic cyan">${icon('chat')}</span><span class="item-tx"><b>Talk to Sage</b><small>Say what’s going on</small></span>${icon('chev', 18)}</button>
+      <button class="item" data-act="journal-new" data-from-sheet="1"><span class="item-ic cyan">${icon('pen')}</span><span class="item-tx"><b>Write it down</b><small>Name the urge and what set it off</small></span>${icon('chev', 18)}</button>
       <button class="item" data-act="open-reasons" data-from-sheet="1"><span class="item-ic red">${icon('heart')}</span><span class="item-tx"><b>Read my why</b><small>In your own words</small></span>${icon('chev', 18)}</button>
       <button class="item" data-act="urge-passed"><span class="item-ic green">${icon('check')}</span><span class="item-tx"><b>It passed</b><small>Log the win and carry on</small></span>${icon('chev', 18)}</button>
     </div>`), 'sheet');
 };
 ACT['urge-passed'] = () => { closeAll(); toast('Urge beaten. That’s how it’s done.'); };
 
-/* ---------- Sage (scripted chat) ---------- */
-function sageReply(text) {
-  const t = text.toLowerCase();
-  if (/(suicid|kill myself|end it all|hurt myself|self.?harm)/.test(t)) return 'That sounds really heavy, and I’m only a scripted demo, so please reach out to someone who can actually help right now: a local emergency number or a crisis line in your country, or a person you trust. You deserve real support.';
-  if (/(relaps|slipped|failed|gave in)/.test(t)) return 'Thank you for saying it rather than hiding it. A slip is one moment, not the whole story. What was happening in the hour before? Naming the trigger is the most useful thing you can do right now.';
-  if (/(urge|tempt|crav|horny|want to watch)/.test(t)) return 'Okay. Urges peak and fall, usually inside ten to twenty minutes. Stand up and change rooms if you can. Want to do sixty seconds of slow breathing with me? Tap Meditate on the home screen and come back after.';
-  if (/(bored|nothing to do)/.test(t)) return 'Boredom is the most common trigger there is. Pick something you can start in under a minute: push-ups, a shower, a walk round the block. What’s one thing within reach?';
-  if (/(stress|anxious|anxiety|overwhelm|work|exam)/.test(t)) return 'Stress makes the old habit look like relief. It isn’t — it just postpones the feeling and adds another one. Try breathing out for longer than you breathe in, five times. What’s the main thing weighing on you?';
-  if (/(lonely|alone|no one|nobody)/.test(t)) return 'Loneliness is hard, and the habit pretends to fix it. Is there one person you could message right now, even just to say hi? The Community tab is full of people on this exact road too.';
-  if (/(night|bed|sleep|tired|late)/.test(t)) return 'Late and tired is when most slips happen. If you can, put the phone to charge in another room right now and let tomorrow’s you deal with the rest. Can you do that?';
-  if (/(thank|thanks|better|helped|okay now|passed)/.test(t)) return 'That’s a real win. Every urge you ride out makes the next one a little easier. I’m here whenever you need me.';
-  if (/(why|reason|point)/.test(t)) return `Here’s what you wrote when you started: “${S.reasons}” Does that still feel true?`;
-  if (/^(hi|hey|hello|yo)\b/.test(t)) return `Hey ${S.name}. ${streakDays()} days in. How are you doing right now, honestly?`;
-  const generic = ['Tell me a bit more. What’s going on around you right now?', 'I hear you. What would the version of you a week from now want you to do in the next ten minutes?', 'That makes sense. What usually helps, even a little, when it feels like this?'];
-  return generic[text.length % generic.length];
-}
-
-function chatPage() {
-  return `${pageHead('Sage', '<span class="demo-tag">scripted demo</span>')}
-  <div class="page-body chat" id="chatLog">${S.chat.map(m => `<div class="bubble ${m.me ? 'me' : ''}">${esc(m.text)}</div>`).join('')}</div>
-  <div class="quick">${['I’m having an urge', 'I’m bored', 'I can’t sleep', 'I relapsed'].map(q => `<button class="chipbtn" data-act="chat-quick">${q}</button>`).join('')}</div>
-  <form class="composer" id="chatForm"><input id="chatInput" autocomplete="off" maxlength="400" placeholder="Message Sage" aria-label="Message Sage"><button class="iconbtn solid" aria-label="Send">${icon('send', 18)}</button></form>`;
-}
-function scrollChat() { const l = $('#chatLog'); if (l) l.scrollTop = l.scrollHeight; }
-function sendChat(text) {
-  text = text.trim().slice(0, 400);
-  if (!text) return;
-  S.chat.push({ me: true, text }); save(); refreshOverlays(); scrollChat();
-  setTimeout(() => { S.chat.push({ me: false, text: sageReply(text) }); save(); refreshOverlays(); scrollChat(); }, 700);
-}
-ACT['open-chat'] = () => { openPage(chatPage, 'chatov'); scrollChat(); };
-ACT['chat-quick'] = el => sendChat(el.textContent);
 document.addEventListener('submit', e => {
   e.preventDefault();
-  if (e.target.id === 'chatForm') { const inp = $('#chatInput'); sendChat(inp.value); const again = $('#chatInput'); if (again) again.focus(); }
   if (e.target.id === 'commentForm') addComment(e.target);
   if (e.target.id === 'blockForm') addBlocked(e.target);
 });
@@ -279,7 +246,7 @@ ACT['journal-del'] = el => { S.journal = S.journal.filter(j => j.id !== el.datas
 const BLOCK_CATS = [['adult', 'Adult sites', 'Known explicit domains'], ['dating', 'Dating and hookup apps', 'Common trigger apps'], ['social', 'Explicit social feeds', 'Filters flagged accounts and tags'], ['gambling', 'Gambling', 'Betting and casino sites']];
 function blockerPage() {
   const b = S.blocker;
-  return `${pageHead('Content blocker', '<span class="demo-tag">interface demo</span>')}
+  return `${pageHead('Content blocker', '<span class="demo-tag">list only</span>')}
   <div class="page-body">
     <section class="card shieldcard ${b.on ? 'on' : ''}">
       <span class="badge-ic ${b.on ? 'green' : ''}">${icon('shield', 34)}</span>
@@ -292,7 +259,7 @@ function blockerPage() {
     <h4 class="sect">Your blocklist</h4>
     <form class="composer inline" id="blockForm"><input name="d" autocomplete="off" maxlength="80" placeholder="Add a site, e.g. example.com" aria-label="Site to block"><button class="iconbtn solid" aria-label="Add">${icon('plus', 18)}</button></form>
     <div class="list">${b.custom.map((d, i) => `<div class="item"><span class="item-tx"><b>${esc(d)}</b></span><button class="iconbtn" data-act="block-del" data-i="${i}" aria-label="Remove ${esc(d)}">${icon('x', 16)}</button></div>`).join('') || '<p class="empty muted">No custom sites yet.</p>'}</div>
-    <p class="muted sm foot">This prototype shows the blocker screens only. It does not filter any traffic.</p>
+    <p class="muted sm foot">A website can’t block other sites, so this saves your list and settings only. Use your phone’s or browser’s built-in content filters to enforce it.</p>
   </div>`;
 }
 ACT['open-blocker'] = () => openPage(blockerPage);
@@ -340,7 +307,7 @@ ACT['open-challenge'] = () => openPage(challengePage);
 /* ---------- my why ---------- */
 ACT['open-reasons'] = () => {
   openOverlay(sheet(`<span class="badge-ic red">${icon('heart', 30)}</span><h2>Why you started</h2>
-    <blockquote class="big">${esc(S.reasons)}</blockquote>
+    <blockquote class="big">${esc(S.reasons) || 'You haven’t written it yet.'}</blockquote>
     <button class="btn ghost" data-act="edit-profile" data-from-sheet="1">Edit</button>
     <button class="btn violet" data-act="close">I remember</button>`), 'sheet centered');
 };
@@ -367,48 +334,88 @@ ACT['lesson-done'] = el => {
 };
 
 /* ---------- community posts ---------- */
-function postComments(p) {
-  const r = mulberry32(p.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0));
-  const n = Math.min(4, p.comments);
-  const gen = Array.from({ length: n }, () => ({ author: NAMES[Math.floor(r() * NAMES.length)], text: COMMENTS[Math.floor(r() * COMMENTS.length)], at: p.at + Math.floor(r() * 40) * MIN }));
-  return [...gen, ...p.replies];
+let COMMENTS_FOR = {};          // postId -> comments array (null while loading)
+
+async function loadComments(id) {
+  try { COMMENTS_FOR[id] = await DB.comments(id); } catch (e) { COMMENTS_FOR[id] = []; toast('Couldn’t load replies'); }
+  refreshOverlays();
 }
+const commentHTML = c => {
+  const name = c.author ? c.author.username : 'member', mine = ME && c.author_id === ME.id;
+  return `<div class="comment"><span class="avatar" style="--h:${avatarHue(name)}">${esc(name[0].toUpperCase())}</span><div><b>${esc(name)}</b> <small class="muted">${ago(Date.parse(c.created_at))}</small><p>${esc(c.body)}</p>
+    ${mine ? `<button class="link danger sm" data-act="comment-del" data-id="${c.id}">Delete</button>` : `<button class="link sm" data-act="report" data-comment="${c.id}">Report</button>`}</div></div>`;
+};
 ACT['open-post'] = el => {
-  const id = el.dataset.id;
+  const id = +el.dataset.id;
+  COMMENTS_FOR[id] = null; loadComments(id);
   openPage(() => {
-    const p = S.posts.find(x => x.id === id);
+    const p = (FEED || []).find(x => x.id === id);
     if (!p) return pageHead('Post') + '<div class="page-body"><p class="empty muted">This post was removed.</p></div>';
-    return `${pageHead('Post', p.mine ? `<button class="link danger" data-act="post-del" data-id="${p.id}">Delete</button>` : '')}
+    const list = COMMENTS_FOR[id];
+    return `${pageHead('Post', p.mine ? `<button class="link danger" data-act="post-del" data-id="${p.id}">Delete</button>` : `<button class="link" data-act="report" data-post="${p.id}">Report</button>`)}
     <div class="page-body thread">${postCard(p).replace('data-act="open-post"', '')}
       <h4 class="sect">Replies</h4>
-      ${postComments(p).map(c => `<div class="comment"><span class="avatar" style="--h:${(c.author.length * 47) % 360}">${esc(c.author[0].toUpperCase())}</span><div><b>${esc(c.author)}</b> <small class="muted">${ago(c.at)}</small><p>${esc(c.text)}</p></div></div>`).join('')}
+      ${list === null ? '<p class="muted">Loading…</p>' : list.map(commentHTML).join('') || '<p class="muted">No replies yet. Say something encouraging.</p>'}
     </div>
-    <form class="composer" id="commentForm" data-id="${p.id}"><input name="c" autocomplete="off" maxlength="300" placeholder="Add an encouraging reply" aria-label="Reply"><button class="iconbtn solid" aria-label="Send">${icon('send', 18)}</button></form>`;
+    <form class="composer" id="commentForm" data-id="${p.id}"><input name="c" autocomplete="off" maxlength="1000" placeholder="Add an encouraging reply" aria-label="Reply"><button class="iconbtn solid" aria-label="Send">${icon('send', 18)}</button></form>`;
   });
 };
-function addComment(form) {
-  const text = form.c.value.trim();
-  const p = S.posts.find(x => x.id === form.dataset.id);
-  if (!text || !p) return;
-  p.replies.push({ author: S.name, text, at: Date.now() });
-  save(); refreshOverlays(); render(true);
+async function addComment(form) {
+  const text = form.c.value.trim(), id = +form.dataset.id;
+  if (!text) return;
+  form.c.disabled = true;
+  try { await DB.comment(id, text.slice(0, 1000)); } catch (e) { form.c.disabled = false; return toast('Couldn’t post your reply'); }
+  await loadComments(id); loadCommunity();
 }
-ACT['post-del'] = el => { S.posts = S.posts.filter(p => p.id !== el.dataset.id); save(); closeOverlay(el.closest('.ov')); render(true); };
+ACT['comment-del'] = async el => {
+  try { await DB.deleteComment(+el.dataset.id); } catch (e) { return toast('Couldn’t delete'); }
+  const ov = el.closest('.ov'), form = ov && $('#commentForm', ov);
+  if (form) await loadComments(+form.dataset.id);
+  loadCommunity();
+};
+ACT['post-del'] = async el => {
+  try { await DB.deletePost(+el.dataset.id); } catch (e) { return toast('Couldn’t delete'); }
+  closeOverlay(el.closest('.ov')); FEED = (FEED || []).filter(p => p.id !== +el.dataset.id); render(true); loadCommunity();
+  toast('Post deleted');
+};
+
+ACT.report = el => {
+  const target = el.dataset.post ? `data-post="${el.dataset.post}"` : `data-comment="${el.dataset.comment}"`;
+  openOverlay(sheet(`<h2>Report this?</h2>
+    <p class="muted">Reports are anonymous. Anything reported by several members is hidden until it’s reviewed.</p>
+    <textarea id="repWhy" rows="3" maxlength="200" placeholder="What’s wrong with it? (optional)"></textarea>
+    <button class="btn red" data-act="report-send" ${target}>Report</button><button class="btn ghost" data-act="close">Cancel</button>`), 'sheet');
+};
+ACT['report-send'] = async el => {
+  const ov = el.closest('.ov');
+  el.disabled = true;
+  try {
+    await DB.report({ postId: el.dataset.post ? +el.dataset.post : null, commentId: el.dataset.comment ? +el.dataset.comment : null, reason: $('#repWhy', ov).value.trim() });
+    toast('Reported. Thanks for looking out for people.');
+  } catch (e) {
+    if (/duplicate|unique/.test(e.message)) toast('You’ve already reported this');
+    else if (/row-level security/.test(e.message)) toast('New accounts can report after their first day');
+    else toast('Couldn’t send the report');
+  }
+  closeOverlay(ov);
+};
 
 ACT.compose = () => {
   openOverlay(sheet(`<h2>New post</h2>
     <div class="chips" id="postTag">${['Win', 'Question', 'Tip', 'Reset'].map((t, i) => `<button class="chipbtn ${i ? '' : 'on'}" data-act="pick-chip">${t}</button>`).join('')}</div>
-    <input id="postTitle" maxlength="90" placeholder="Title" aria-label="Title">
-    <textarea id="postBody" rows="4" maxlength="800" placeholder="Share a win, a question or what you learned" aria-label="Post"></textarea>
+    <input id="postTitle" maxlength="120" placeholder="Title" aria-label="Title">
+    <textarea id="postBody" rows="4" maxlength="2000" placeholder="Share a win, a question or what you learned" aria-label="Post"></textarea>
     <button class="btn violet" data-act="post-save">Post</button>
-    <p class="muted sm">Demo only: posts are saved on this device and aren’t sent anywhere.</p>`), 'sheet');
+    <p class="muted sm">Other members see this under your username${ME ? ` (${esc(ME.username)})` : ''}. Be kind; posts that get reported may be hidden.</p>`), 'sheet');
 };
-ACT['post-save'] = el => {
+ACT['post-save'] = async el => {
   const ov = el.closest('.ov'), title = $('#postTitle', ov).value.trim(), body = $('#postBody', ov).value.trim();
   if (!title || !body) return toast('Add a title and a few words');
-  S.posts.unshift({ id: 'u' + Date.now(), author: S.name, streak: streakDays(), title, body, tag: $('#postTag .on', ov).textContent, votes: 1, comments: 0, at: Date.now(), mine: true, replies: [] });
-  save(); communityTab = 'forum'; communitySort = 'new';
-  closeOverlay(ov); render(); toast('Posted');
+  el.disabled = true;
+  try { await DB.post({ title: title.slice(0, 120), body: body.slice(0, 2000), tag: $('#postTag .on', ov).textContent }); }
+  catch (e) { el.disabled = false; return toast('Couldn’t post. Try again.'); }
+  communityTab = 'forum'; communitySort = 'new'; FEED = null;
+  closeOverlay(ov); go('community'); toast('Posted');
 };
 
 /* ---------- sounds (generated noise, no audio files) ---------- */
@@ -461,13 +468,5 @@ ACT['profile-save'] = el => {
   S.age = Math.max(18, Math.min(99, +$('#pAge', ov).value || S.age));
   S.reasons = $('#pWhy', ov).value.trim().slice(0, 300) || S.reasons;
   save(); closeOverlay(ov); render(true); toast('Saved');
-};
-ACT['reset-demo'] = () => {
-  openOverlay(sheet(`<h2>Reset demo data?</h2><p class="muted">This clears everything saved on this device and loads a fresh random set.</p>
-    <button class="btn red" data-act="reset-demo-yes">Reset everything</button><button class="btn ghost" data-act="close">Cancel</button>`), 'sheet');
-};
-ACT['reset-demo-yes'] = () => {
-  stopSound(); localStorage.removeItem(KEY); S = seedState(); S.onboarded = true; save();
-  closeAll(); go('home'); toast('Fresh demo data loaded');
 };
 ACT['replay-onboarding'] = () => startOnboarding();

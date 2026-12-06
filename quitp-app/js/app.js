@@ -5,19 +5,13 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-let S = loadState();
+let S = blankState();
 let tab = 'home';
 let communityTab = 'forum';
 let communitySort = 'new';
 
-function loadState() {
-  try {
-    const j = JSON.parse(localStorage.getItem(KEY));
-    if (j && j.v === 1) return j;
-  } catch (e) { /* fall through to a fresh seed */ }
-  return seedState();
-}
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage full or blocked */ } }
+/* Saves locally and to the account (see auth.js). */
+function save() { persist(); }
 
 /* ---------- derived values ---------- */
 const today = () => dayKey(Date.now());
@@ -176,7 +170,6 @@ function homeScreen() {
     <h2 class="title desk-only">Welcome back, ${esc(S.name)}</h2>
     <div class="top-actions">
       <button class="chip" data-act="open-orbs" aria-label="Achievements">${icon('flame', 16)}<b>${streakDays()}</b></button>
-      <button class="iconbtn" data-act="open-chat" aria-label="Talk to Sage">${icon('chat')}</button>
     </div>
   </header>
   <div class="home-grid"><div class="home-main">
@@ -305,47 +298,66 @@ function libraryScreen() {
   </div></div>
   <h4 class="sect">Tools</h4>
   <div class="tiles">
-    <button data-act="open-chat">${icon('chat', 24)}<b>Sage</b><small>Talk it through</small></button>
+    <button data-act="open-orbs">${icon('trophy', 24)}<b>Orbs</b><small>${ORBS.filter(o => streakDays() >= o.days).length} of ${ORBS.length}</small></button>
     <button data-act="open-journal">${icon('pen', 24)}<b>Journal</b><small>${S.journal.length} entries</small></button>
     <button data-act="open-blocker">${icon('shield', 24)}<b>Blocker</b><small>${S.blocker.on ? 'On' : 'Off'}</small></button>
     <button data-act="open-reasons">${icon('heart', 24)}<b>My why</b><small>Read it back</small></button>
   </div>`;
 }
 
-function communityScreen() {
-  const r = mulberry32(new Date().getDate() * 97);
-  const online = 1200 + Math.floor(r() * 2400), todayPosts = 180 + Math.floor(r() * 400);
-  const rows = [...S.board, { name: S.name, days: streakDays(), me: true }].sort((a, b) => b.days - a.days);
-  const boardRow = (u, i) => `<div class="brow ${u.me ? 'me' : ''}"><span class="rank ${i < 3 ? 'top' : ''}">${i + 1}</span><span class="avatar" style="--h:${(u.name.length * 47 + i * 23) % 360}">${esc(u.name[0].toUpperCase())}</span><span class="bname">${esc(u.name)}${u.me ? ' <em>you</em>' : ''}</span><b>${u.days}d</b></div>`;
-  const myRank = rows.findIndex(u => u.me);
-  let body;
-  if (communityTab === 'forum') {
-    const posts = [...S.posts].sort(communitySort === 'new' ? (a, b) => b.at - a.at : (a, b) => b.votes - a.votes);
-    body = `<div class="seg sm"><button class="${communitySort === 'new' ? 'on' : ''}" data-act="csort" data-v="new">New</button><button class="${communitySort === 'top' ? 'on' : ''}" data-act="csort" data-v="top">Top</button></div>
-    ${posts.map(postCard).join('')}`;
-  } else {
-    body = `<div class="board">${rows.map(boardRow).join('')}</div>`;
+/* Community data comes from the server; it is not part of S. */
+let FEED = null, BOARD = null, STATS = null, COMM_ERR = false, COMM_LOADING = null;
+
+function loadCommunity() {
+  return COMM_LOADING || (COMM_LOADING = fetchCommunity().finally(() => { COMM_LOADING = null; }));
+}
+async function fetchCommunity() {
+  try {
+    const [feed, board, stats] = await Promise.all([DB.feed(communitySort), DB.leaderboard(), DB.stats()]);
+    FEED = feed; BOARD = board; STATS = stats; COMM_ERR = false;
+  } catch (e) {
+    COMM_ERR = true; FEED = FEED || []; BOARD = BOARD || []; STATS = STATS || { members: 0, postsToday: 0 };
   }
+  if (tab === 'community') render(true);
+  refreshOverlays();
+}
+
+const avatarHue = name => (name.length * 47 + name.charCodeAt(0) * 13) % 360;
+const boardRow = u => `<div class="brow ${u.me ? 'me' : ''}"><span class="rank ${u.rank <= 3 ? 'top' : ''}">${u.rank}</span><span class="avatar" style="--h:${avatarHue(u.username)}">${esc(u.username[0].toUpperCase())}</span><span class="bname">${esc(u.username)}${u.me ? ' <em>you</em>' : ''}</span><b>${u.days}d</b></div>`;
+
+function communityScreen() {
+  if (FEED === null) { loadCommunity(); }
+  const loading = FEED === null;
+  const rows = BOARD || [];
+  let body;
+  if (loading) body = '<p class="empty muted">Loading…</p>';
+  else if (communityTab === 'forum') {
+    body = `<div class="seg sm"><button class="${communitySort === 'new' ? 'on' : ''}" data-act="csort" data-v="new">New</button><button class="${communitySort === 'top' ? 'on' : ''}" data-act="csort" data-v="top">Top</button></div>
+    ${COMM_ERR ? '<p class="empty muted">Couldn’t load the community. Check your connection and try again.</p>' : ''}
+    ${FEED.map(postCard).join('') || (COMM_ERR ? '' : '<p class="empty muted">No posts yet. Be the first to share a win, a question or a tip.</p>')}`;
+  } else {
+    body = `<div class="board">${rows.map(boardRow).join('') || '<p class="empty muted">No members yet.</p>'}</div>`;
+  }
+  const top = rows.filter(u => u.rank <= 7), me = rows.find(u => u.me && u.rank > 7);
   return `
   <header class="topbar"><h2 class="title">Community</h2><button class="iconbtn solid" data-act="compose" aria-label="New post">${icon('plus')}</button></header>
   <div class="comm-grid"><div class="comm-main">
-  <div class="cstats"><div><b>${online.toLocaleString()}</b><span>online now</span></div><div><b>${todayPosts}</b><span>posts today</span></div><div><b>${S.posts.filter(p => p.mine).length}</b><span>by you</span></div></div>
+  <div class="cstats"><div><b>${STATS ? STATS.members.toLocaleString() : '–'}</b><span>members</span></div><div><b>${STATS ? STATS.postsToday : '–'}</b><span>posts today</span></div><div><b>${FEED ? FEED.filter(p => p.mine).length : '–'}</b><span>by you</span></div></div>
   <div class="seg"><button class="${communityTab === 'forum' ? 'on' : ''}" data-act="ctab" data-v="forum">Forum</button><button class="${communityTab === 'board' ? 'on' : ''}" data-act="ctab" data-v="board">Leaderboard</button></div>
   ${body}
   </div>
   <aside class="comm-side desk-only">
     <h4 class="sect">Top streaks</h4>
-    <div class="board">${rows.slice(0, 7).map(boardRow).join('')}${myRank >= 7 ? boardRow(rows[myRank], myRank) : ''}</div>
+    <div class="board">${top.map(boardRow).join('')}${me ? boardRow(me) : ''}</div>
     <button class="btn ghost" data-act="ctab" data-v="board">Full leaderboard</button>
   </aside></div>`;
 }
 
 function postCard(p) {
-  const v = S.votes[p.id];
   return `<article class="post" data-act="open-post" data-id="${p.id}">
-    <div class="post-head"><span class="avatar" style="--h:${(p.author.length * 47) % 360}">${esc(p.author[0].toUpperCase())}</span><span><b>${esc(p.author)}</b><small>${p.streak} day streak · ${ago(p.at)}</small></span><span class="ptag ${p.tag.toLowerCase()}">${p.tag}</span></div>
+    <div class="post-head"><span class="avatar" style="--h:${avatarHue(p.author)}">${esc(p.author[0].toUpperCase())}</span><span><b>${esc(p.author)}</b><small>${p.author_days} day streak · ${ago(Date.parse(p.created_at))}</small></span><span class="ptag ${esc(p.tag.toLowerCase())}">${esc(p.tag)}</span></div>
     <h3>${esc(p.title)}</h3><p>${esc(p.body)}</p>
-    <div class="post-foot"><button class="vote ${v ? 'on' : ''}" data-act="vote" data-id="${p.id}">${icon('up', 16)} ${p.votes + (v ? 1 : 0)}</button><span>${icon('chat', 16)} ${p.comments + p.replies.length}</span></div>
+    <div class="post-foot"><button class="vote ${p.voted ? 'on' : ''}" data-act="vote" data-id="${p.id}" aria-pressed="${p.voted}">${icon('up', 16)} ${p.votes}</button><span>${icon('chat', 16)} ${p.comments}</span></div>
   </article>`;
 }
 
@@ -362,7 +374,7 @@ function profileScreen() {
     <div class="stat"><b>${ORBS.filter(o => d >= o.days).length}/${ORBS.length}</b><span>Orbs</span></div>
   </div>
   <h4 class="sect">My why</h4>
-  <section class="card why" data-act="open-reasons"><p>${esc(S.reasons)}</p></section>
+  <section class="card why" data-act="${S.reasons ? 'open-reasons' : 'edit-profile'}"><p>${S.reasons ? esc(S.reasons) : '<span class="muted">Tap to write down why you’re quitting. You’ll see it in the hard moments.</span>'}</p></section>
   </div><div class="prof-side">
   <div class="row between sect-row"><h4 class="sect">Your orbs</h4><button class="link" data-act="open-orbs">See all</button></div>
   <div class="hscroll orbs">${ORBS.map(o => `<button class="orbcell ${d >= o.days ? '' : 'locked'}" data-act="open-orbs">${orbHTML(o, 62, 'still')}<b>${o.name}</b><small>${o.days ? o.days + (o.days === 1 ? ' day' : ' days') : 'Start'}</small></button>`).join('')}</div>
@@ -374,18 +386,16 @@ function profileScreen() {
     <button class="item" data-act="open-blocker"><span class="item-tx"><b>Content blocker</b><small>${S.blocker.on ? 'On' : 'Off'} · ${S.blocker.blocked} blocked</small></span>${icon('chev', 18)}</button>
     <button class="item" data-act="edit-profile"><span class="item-tx"><b>Name and reason</b><small>${esc(S.name)}, ${esc(S.age)}</small></span>${icon('chev', 18)}</button>
   </div>
-  <h4 class="sect">Demo controls</h4>
-  <section class="card">
-    <div class="row between"><span>Streak length</span><b class="accent" id="demoDays">${d} days</b></div>
-    <input type="range" id="demoRange" min="0" max="200" value="${Math.min(200, d)}" aria-label="Demo streak length in days">
-    <p class="muted sm">Drag to preview different streaks and orbs. Data here is random and stays on this device.</p>
-  </section>
+  <h4 class="sect">Account</h4>
   <div class="list">
-    <button class="item" data-act="replay-onboarding"><span class="item-tx"><b>Replay onboarding</b><small>Quiz, plan and paywall</small></span>${icon('chev', 18)}</button>
-    <button class="item danger" data-act="reset-demo"><span class="item-tx"><b>Reset demo data</b><small>Start again with a fresh random set</small></span>${icon('reset', 18)}</button>
+    <button class="item" data-act="edit-username"><span class="item-tx"><b>Username</b><small>${esc(ME ? ME.username : '')} · what other members see</small></span>${icon('chev', 18)}</button>
+    <div class="item"><span class="item-tx"><b>Signed in with Google</b><small>${esc(ME ? ME.email : '')} · only you can see this</small></span></div>
+    <button class="item" data-act="replay-onboarding"><span class="item-tx"><b>Retake the quiz</b><small>Update your goals and plan</small></span>${icon('chev', 18)}</button>
+    <button class="item" data-act="sign-out"><span class="item-tx"><b>Sign out</b></span>${icon('chev', 18)}</button>
+    <button class="item danger" data-act="delete-account"><span class="item-tx"><b>Delete my account</b><small>Removes all your data and posts</small></span>${icon('x', 18)}</button>
   </div>
   </div></div>
-  <p class="foot muted sm">QUITP prototype · not medical advice</p>`;
+  <p class="foot muted sm">QUITP · not medical advice</p>`;
 }
 
 const SCREENS = { home: homeScreen, progress: progressScreen, unwrapped: () => unwrappedScreen(), library: libraryScreen, community: communityScreen, profile: profileScreen };
@@ -425,20 +435,24 @@ function paintStars() {
 
 /* ---------- actions ---------- */
 const ACT = {
-  tab: el => go(el.dataset.v),
+  tab: el => { if (el.dataset.v === 'community') FEED = null; go(el.dataset.v); },
   'tab-library': () => go('library'),
   ctab: el => { communityTab = el.dataset.v; render(true); },
-  csort: el => { communitySort = el.dataset.v; render(true); },
+  csort: el => { communitySort = el.dataset.v; FEED = null; render(true); },
   mood: el => {
     S.checkins[today()] = +el.dataset.v; markTodo('checkin'); render(true);
     toast('Check-in saved');
   },
-  vote: (el, e) => {
+  vote: async (el, e) => {
     e.stopPropagation();
-    const id = el.dataset.id;
-    if (S.votes[id]) delete S.votes[id]; else S.votes[id] = 1;
-    save();
-    refreshOverlays(); render(true);
+    const p = (FEED || []).find(x => String(x.id) === el.dataset.id);
+    if (!p || el.disabled) return;
+    el.disabled = true;
+    const on = !p.voted;
+    p.voted = on; p.votes += on ? 1 : -1;       // show it straight away
+    render(true); refreshOverlays();
+    try { await DB.vote(p.id, on); } catch (e) { toast('Couldn’t save your vote'); }
+    loadCommunity();
   },
 };
 
@@ -454,21 +468,11 @@ document.addEventListener('change', e => {
   if (k) { S.settings[k] = e.target.checked; save(); }
 });
 
-document.addEventListener('input', e => {
-  if (e.target.id === 'demoRange') {
-    const d = +e.target.value;
-    S.startAt = Date.now() - d * DAY - 7 * HOUR - 23 * MIN;
-    if (S.firstDay > S.startAt) S.firstDay = S.startAt;
-    save();
-    $('#demoDays').textContent = d + ' days';
-  }
-});
-document.addEventListener('change', e => { if (e.target.id === 'demoRange') render(true); });
 
 function boot() {
   paintStars();
   window.addEventListener('resize', paintStars);
   render();
   setInterval(tick, 1000);
-  if (!S.onboarded) startOnboarding();
+  enterApp();
 }

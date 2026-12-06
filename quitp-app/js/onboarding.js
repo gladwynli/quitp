@@ -6,7 +6,7 @@ let OB = null;
 
 function startOnboarding() {
   closeAll();
-  OB = { i: 0, answers: [], name: S.name, age: S.age, symptoms: new Set(S.symptoms), goals: new Set(S.goals), plan: S.plan, signed: false, timers: [] };
+  OB = { i: 0, answers: [], name: S.name, age: S.age, cleanDays: 0, symptoms: new Set(S.symptoms), goals: new Set(S.goals), plan: S.plan, signed: false, timers: [] };
   OB.el = openOverlay('', 'full ob');
   OB.el._onclose = () => OB && OB.timers.forEach(clearTimeout);
   obRender();
@@ -36,7 +36,7 @@ function obSide() {
       <div class="ob-prog">
         <div class="row between sm"><span class="muted">Setup</span><b>${pct}%</b></div>
         <div class="bar thin"><i style="width:${pct}%"></i></div>
-        <p class="muted sm">Prototype with demo data. Nothing you enter leaves this device.</p>
+        <p class="muted sm">Your answers are saved to your account when you sign in.</p>
       </div>
     </aside>`;
 }
@@ -67,7 +67,7 @@ const OB_STEPS = [
         <h1 class="display xl">Welcome.</h1>
         <p class="lead">Let’s start by finding out how much of a hold porn has on you.</p>
       </div>
-    </div>`, { foot: obBtn('Start the quiz') + `<button class="link" data-act="ob-finish">Skip to the demo</button>` }),
+    </div>`, { foot: obBtn('Start the quiz') + (ME ? '' : `<button class="link" data-act="have-account">I already have an account</button>`) }),
 
   /* 1 card */
   () => obShell(`<div class="center-col grow ob-split">
@@ -91,9 +91,10 @@ const OB_STEPS = [
       <h2 class="q-title">Finally, a little about you</h2>
       <div class="fields">
         <div class="field"><label class="label" for="obName">Name</label><input id="obName" maxlength="24" value="${esc(OB.name)}" autocomplete="off"></div>
-        <div class="field"><label class="label" for="obAge">Age</label><input id="obAge" type="number" min="18" max="99" value="${esc(OB.age)}"></div>
+        <div class="field"><label class="label" for="obAge">Age</label><input id="obAge" type="number" min="18" max="99" value="${esc(OB.age || '')}"></div>
+        ${ME && ME.startSet ? '' : `<div class="field"><label class="label" for="obClean">Days already clean</label><input id="obClean" type="number" min="0" max="365" value="${esc(OB.cleanDays)}"></div>`}
       </div>
-      <p class="muted sm">QUITP is for adults. Nothing you enter leaves this device.</p>`,
+      <p class="muted sm">QUITP is for adults 18 and over. Put 0 if you’re starting today.</p>`,
     { cls: 'quiz form', foot: obBtn('See my results', 'violet', 'ob-save-name') }),
 
   /* 13 calculating */
@@ -151,13 +152,6 @@ const OB_STEPS = [
         <div class="pips">${BENEFITS.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>
       </div>
     </div>`, { foot: obBtn('Next') })),
-
-  /* 24 reviews */
-  () => obShell(`
-      <h1 class="display">What it feels like</h1>
-      <p class="muted sm">Sample reviews written for this prototype.</p>
-      <div class="review-grid">${TESTIMONIALS.map(t => `<article class="card review"><div class="row between"><b>${t.n}</b><span class="stars">${icon('star', 14).repeat(5)}</span></div><p>“${t.t}”</p><small class="muted">${t.d} day streak</small></article>`).join('')}</div>`,
-    { foot: obBtn('Next') }),
 
   /* 25 path chart */
   () => obShell(`<div class="center-col ob-split">
@@ -223,7 +217,7 @@ const OB_STEPS = [
       <div class="ob-art"><div class="tilt small">${memberCard(0)}</div></div>
       <div class="ob-copy">
       <h1 class="display center">Become a member</h1>
-      <ul class="paylist">${['Live streak timer and orbs', 'Panic Button and breathing', 'Lessons, journal and Sage', 'Community and leaderboard'].map(t => `<li>${icon('check', 16)}${t}</li>`).join('')}</ul>
+      <ul class="paylist">${['Live streak timer and orbs', 'Panic Button and breathing', 'Lessons and journal', 'Community and leaderboard'].map(t => `<li>${icon('check', 16)}${t}</li>`).join('')}</ul>
       <div class="plans">${plans.map(([id, n, price, sub, badge]) => `<button class="plan ${OB.plan === id ? 'on' : ''}" data-act="ob-plan" data-v="${id}">${badge ? `<em>${badge}</em>` : ''}<b>${n}</b><span class="price">${price}</span><small>${sub}</small></button>`).join('')}</div>
       </div>
     </div>`,
@@ -268,15 +262,13 @@ function initSig() {
 }
 
 function finishOnboarding() {
-  S.onboarded = true;
-  S.name = OB.name; S.age = OB.age;
-  S.symptoms = [...OB.symptoms]; S.goals = [...OB.goals]; S.plan = OB.plan;
-  if (OB.answers.length) S.score = obScore();
-  save();
-  const el = OB.el; OB.timers.forEach(clearTimeout); OB = null;
-  closeOverlay(el);
-  go('home');
-  toast(`Welcome, ${S.name}. Demo data loaded.`);
+  const answers = {
+    name: OB.name, age: OB.age, cleanDays: OB.cleanDays,
+    symptoms: [...OB.symptoms], goals: [...OB.goals], plan: OB.plan,
+    score: OB.answers.length ? obScore() : S.score,
+  };
+  OB.timers.forEach(clearTimeout); OB = null;
+  afterOnboarding(answers);
 }
 
 Object.assign(ACT, {
@@ -297,7 +289,9 @@ Object.assign(ACT, {
   'ob-save-name': () => {
     OB.name = $('#obName', OB.el).value.trim().slice(0, 24) || OB.name;
     const age = +$('#obAge', OB.el).value;
-    if (!(age >= 18 && age <= 99)) return toast('QUITP is for people aged 18 and over');
+    if (!(age >= 18 && age <= 99)) return toast('QUITP is for adults 18 and over');
+    const clean = $('#obClean', OB.el);
+    OB.cleanDays = clean ? Math.max(0, Math.min(365, Math.floor(+clean.value) || 0)) : 0;
     OB.age = age; OB.i++; obRender();
   },
   'ob-symptom': el => { const v = el.dataset.v; OB.symptoms.has(v) ? OB.symptoms.delete(v) : OB.symptoms.add(v); el.classList.toggle('on'); },
@@ -321,4 +315,3 @@ document.addEventListener('keydown', e => {
   }
 });
 
-boot();
