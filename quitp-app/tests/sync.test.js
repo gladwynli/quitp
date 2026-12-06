@@ -102,3 +102,14 @@ test('flush with nothing queued sends nothing', async () => {
   await saver.flush();
   assert.equal(calls.length, 0);
 });
+
+test('isMember: only a running subscription or a paid lifetime counts', () => {
+  const { isMember } = require('../js/sync.js');
+  assert.equal(isMember(null), false);
+  assert.equal(isMember({ plan: null, status: 'none' }), false);            // started checkout, never paid
+  assert.equal(isMember({ plan: 'year', status: 'active' }), true);
+  assert.equal(isMember({ plan: 'month', status: 'trialing' }), true);
+  assert.equal(isMember({ plan: 'life', status: 'active' }), true);
+  assert.equal(isMember({ plan: 'month', status: 'canceled' }), false);
+  assert.equal(isMember({ plan: 'year', status: 'past_due' }), false);
+});

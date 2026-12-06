@@ -18,10 +18,15 @@ const today = () => dayKey(Date.now());
 const elapsed = () => Math.max(0, Date.now() - S.startAt);
 const streakDays = () => Math.floor(elapsed() / DAY);
 const bestDays = () => Math.max(S.best, streakDays());
+const cleanDays = () => Math.max(0, Math.round((Date.now() - S.firstDay) / DAY) - S.relapses.length);   // every day since joining, less one per relapse
 const rewirePct = () => Math.min(100, elapsed() / (GOAL_DAYS * DAY) * 100);
 const quitDate = () => new Date(S.startAt + GOAL_DAYS * DAY);
 const currentOrb = () => [...ORBS].reverse().find(o => streakDays() >= o.days) || ORBS[0];
 const nextOrb = () => ORBS.find(o => o.days > streakDays());
+/* The 30-day challenge: day 1 is the first day of the streak; it is complete after 30 full days. */
+const challengeDone = () => streakDays() >= GOAL_DAYS;
+const challengeDay = () => Math.min(GOAL_DAYS, streakDays() + 1);
+const currentStage = () => STAGES.find(s => challengeDay() <= s[1]) || STAGES[STAGES.length - 1];
 const todos = () => (S.todos[today()] = S.todos[today()] || {});
 const fmtDate = (d, o) => new Date(d).toLocaleDateString(undefined, o || { month: 'short', day: 'numeric', year: 'numeric' });
 
@@ -84,6 +89,7 @@ const ICONS = {
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>',
   send: '<path d="M4 12 20 4l-6 16-3-7z"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
+  spark: '<path d="M10 4 11.800 9.200 17 11l-5.200 1.800L10 18l-1.800-5.200L3 11l5.200-1.800z"/><path d="M18.500 3v4M16.500 5h4M19 16v3M17.500 17.500h3"/>',
   star: '<path d="m12 3 2.700 5.800 6.300.800-4.600 4.400 1.200 6.300L12 17.200 6.400 20.300l1.200-6.300L3 9.600l6.300-.800z"/>',
 };
 const icon = (n, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -101,11 +107,14 @@ function memberCard(days) {
 }
 
 let toastTimer;
-function toast(msg) {
+/* action: [label, data-act] adds one button to the toast, e.g. Undo. */
+function toast(msg, { action = null, ms = 2400 } = {}) {
   const t = $('#toast');
-  t.textContent = msg; t.classList.add('in');
+  t.innerHTML = `<span>${esc(msg)}</span>` + (action ? `<button type="button" data-act="${action[1]}">${esc(action[0])}</button>` : '');
+  t.classList.toggle('has-act', !!action);
+  t.classList.add('in');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('in'), 2400);
+  toastTimer = setTimeout(() => t.classList.remove('in'), ms);
 }
 
 function ringSVG(pct, size = 190, stroke = 14) {
@@ -143,7 +152,8 @@ function lineChart(vals, max = 5, color = '#43dcf0') {
 }
 
 /* ---------- screens ---------- */
-const TABS = [['home', 'Home', 'home'], ['progress', 'Progress', 'chart'], ['library', 'Library', 'book'], ['community', 'Community', 'users'], ['profile', 'Profile', 'user']];
+/* Community is hidden until there are people to fill it. To bring it back, add ['community', 'Community', 'users'] here. */
+const TABS = [['home', 'Home', 'home'], ['challenge', 'Challenge', 'target'], ['library', 'Library', 'book'], ['profile', 'Profile', 'user']];
 
 function weekRow() {
   const now = new Date(), dow = (now.getDay() + 6) % 7;
@@ -159,22 +169,18 @@ function weekRow() {
 const TODO_ITEMS = [['pledge', 'Make today’s pledge', 'pledge'], ['meditate', 'One breathing session', 'meditate'], ['lesson', 'Read a lesson', 'tab-library'], ['journal', 'Write in your journal', 'open-journal'], ['checkin', 'Check in with your mood', '']];
 
 function homeScreen() {
-  const [big, small] = timerParts(), orb = currentOrb(), nx = nextOrb(), td = todos();
+  const [big, small] = timerParts(), orb = currentOrb(), td = todos(), stage = currentStage();
   const doneN = TODO_ITEMS.filter(i => td[i[0]]).length;
-  const cDay = Math.min(28, streakDays());
   const mood = S.checkins[today()];
   return `
   <header class="topbar">
     <div class="logo mob-only">QUITP</div>
     <h2 class="title desk-only">Welcome back, ${esc(S.name)}</h2>
-    <div class="top-actions">
-      <button class="chip" data-act="open-orbs" aria-label="Achievements">${icon('flame', 16)}<b>${streakDays()}</b></button>
-    </div>
   </header>
   <div class="home-grid"><div class="home-main">
   ${weekRow()}
   <section class="hero">
-    <button class="orb-wrap" data-act="open-orbs" aria-label="Your orb: ${orb.name}">${orbHTML(orb, 178)}</button>
+    <button class="orb-wrap ringed" data-act="open-orbs" aria-label="Your orb: ${orb.name}">${ringSVG(rewirePct(), 214, 6)}${orbHTML(orb, 178)}</button>
     <p class="hero-label">You’ve been free for</p>
     <h1 class="hero-big" data-t="big">${big}</h1>
     <div class="hero-pill" data-t="small">${small}</div>
@@ -182,25 +188,20 @@ function homeScreen() {
   <div class="actions">
     <button data-act="pledge"><span>${icon('hand', 22)}</span>Pledge</button>
     <button data-act="meditate"><span>${icon('leaf', 22)}</span>Meditate</button>
-    <button data-act="reset"><span>${icon('reset', 22)}</span>Reset</button>
     <button data-act="more"><span>${icon('dots', 22)}</span>More</button>
   </div>
+  <button class="relapse-btn" type="button" data-act="reset">${icon('reset', 16)}I relapsed</button>
   </div><div class="home-side">
 
-  <section class="card">
-    <div class="row between"><h3>Brain rewiring</h3><b class="accent" data-t="pct">${rewirePct().toFixed(0)}%</b></div>
-    <div class="bar"><i data-t="bar" style="width:${rewirePct()}%"></i></div>
-    <p class="muted sm">${nx ? `${nx.days - streakDays()} ${nx.days - streakDays() === 1 ? 'day' : 'days'} until you unlock <b>${nx.name}</b>` : 'Every orb unlocked. Remarkable.'}</p>
-  </section>
-
-  <section class="card quit">
-    <div><p class="muted sm">You’re on track to quit by</p><div class="quit-date">${fmtDate(quitDate())}</div></div>
-    ${icon('target', 30)}
+  <section class="card challenge" data-act="open-challenge">
+    <div class="row between"><h3>30-day challenge</h3><b class="accent">${challengeDone() ? 'Complete' : `Day ${challengeDay()} of ${GOAL_DAYS}`}</b></div>
+    <div class="bar"><i style="width:${rewirePct()}%"></i></div>
+    <div class="row between"><span class="muted sm">${challengeDone() ? '30 days free. You did it.' : `${stage[2]} · free by <b>${fmtDate(quitDate(), { month: 'short', day: 'numeric' })}</b>`}</span>${icon('chev', 16)}</div>
   </section>
 
   <section class="card">
     <div class="row between"><h3>Today</h3><span class="muted sm">${doneN}/${TODO_ITEMS.length} done</span></div>
-    <ul class="todo">${TODO_ITEMS.map(([id, label, act]) => `<li class="${td[id] ? 'done' : ''}" ${act && !td[id] ? `data-act="${act}"` : ''}><span class="tick">${td[id] ? icon('check', 14) : ''}</span>${label}${act && !td[id] ? icon('chev', 16) : ''}</li>`).join('')}</ul>
+    ${todoList()}
   </section>
 
   <section class="card">
@@ -208,24 +209,53 @@ function homeScreen() {
     <div class="moods">${['😣', '😕', '😐', '🙂', '😄'].map((e, i) => `<button class="${mood === i + 1 ? 'on' : ''}" data-act="mood" data-v="${i + 1}" aria-label="Mood ${i + 1} of 5">${e}</button>`).join('')}</div>
   </section>
 
-  <section class="card challenge" data-act="open-challenge">
-    <div class="row between"><h3>28-day challenge</h3><span class="muted sm">Day ${cDay} of 28</span></div>
-    <div class="cdots">${Array.from({ length: 28 }, (_, i) => `<i class="${i < cDay ? 'on' : ''}"></i>`).join('')}</div>
-  </section>
-
-  <section class="card quote"><p>“${QUOTES[new Date().getDate() % QUOTES.length]}”</p></section>
   </div></div>
   <div class="panic-space"></div>`;
 }
 
-function progressScreen() {
-  const d = streakDays(), pct = rewirePct();
-  const cleanDays = Math.max(0, Math.round((Date.now() - S.firstDay) / DAY) - S.relapses.length);
+/* The four stages of the challenge, with the orbs unlocked along the way. */
+/* The path: 30 numbered stops in rows of six. Each row runs the other way to the one above, so the line
+   goes across, drops down, and comes back. Stops you have reached open that day's note. */
+function challengePath() {
+  const d = streakDays(), now = challengeDone() ? 0 : challengeDay();
+  const W = 360, H = 324, X0 = 34, STEP = (W - 2 * X0) / 5, Y0 = 34, GAP = 64, RAD = 19;      // drawing units; the box scales as one piece
+  const miles = STAGES.map(st => st[1]);
+  const pos = k => { const r = Math.floor(k / 6), j = k % 6; return [X0 + (r % 2 ? 5 - j : j) * STEP, Y0 + r * GAP]; };
+  const f = v => v.toFixed(1);
+  let lines = '', stops = '';
+  for (let k = 0; k < GOAL_DAYS; k++) {
+    const n = k + 1, [x, y] = pos(k), done = d >= n, here = n === now;
+    if (k < GOAL_DAYS - 1) {                                    // the piece of line from this stop to the next, edge to edge
+      const [x2, y2] = pos(k + 1), dx = Math.sign(x2 - x) * RAD, dy = Math.sign(y2 - y) * RAD;
+      lines += `<line class="${d >= n ? 'walked' : ''}" x1="${f(x + dx)}" y1="${f(y + dy)}" x2="${f(x2 - dx)}" y2="${f(y2 - dy)}"/>`;
+    }
+    const cls = `trail-node ${done ? 'done' : here ? 'now' : ''} ${miles.includes(n) ? 'mile' : ''}`;
+    const at = `style="left:${f(x / W * 100)}%;top:${f(y / H * 100)}%"`;
+    const what = `Day ${n}${done ? ', done' : here ? ', today' : ', locked'}`;
+    stops += done || here ? `<button type="button" class="${cls}" ${at} data-act="open-day" data-day="${n}" aria-label="${what}. Read this day’s note">${n}</button>`
+      : `<span class="${cls}" ${at} title="${what}">${n}</span>`;
+  }
+  return `<div class="trail">
+    <svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${lines}</svg>
+    ${stops}
+  </div>
+  <div class="trail-key"><span><i class="done"></i>Done</span><span><i class="now"></i>Today</span><span><i class="mile"></i>Milestone</span></div>`;
+}
+
+/* The day's checklist. In a sheet, tapping a row closes the sheet first. */
+function todoList(inSheet) {
+  const td = todos();
+  return `<ul class="todo">${TODO_ITEMS.map(([id, label, act]) => `<li class="${td[id] ? 'done' : ''}" ${act && !td[id] ? `data-act="${act}"${inSheet ? ' data-from-sheet="1"' : ''}` : ''}><span class="tick">${td[id] ? icon('check', 14) : ''}</span>${label}${act && !td[id] ? icon('chev', 16) : ''}</li>`).join('')}</ul>`;
+}
+
+/* Challenge tab: where you are in the 30 days, the path, then the record behind it. */
+function challengeScreen() {
+  const d = streakDays(), done = challengeDone(), stage = currentStage(), next = nextOrb();
+  const plural = n => n === 1 ? 'day' : 'days';
   const urgeVals = [], urgeLabels = [];
   for (let i = 13; i >= 0; i--) { const t = Date.now() - i * DAY; urgeVals.push(S.urges[dayKey(t)] || 0); urgeLabels.push(i % 2 ? '' : new Date(t).getDate()); }
   const moods = [];
   for (let i = 20; i >= 0; i--) { const v = S.checkins[dayKey(Date.now() - i * DAY)]; if (v) moods.push(v); }
-  const benefits = [['Sleep', 10, '#2aa7e8'], ['Energy', 14, '#f5a524'], ['Focus', 21, '#27c7b0'], ['Confidence', 30, '#e24fb8'], ['Mood', 45, '#43dcf0'], ['Self-control', 60, '#7b45ee'], ['Relationships', 90, '#f0553a']];
   const trig = {};
   S.relapses.forEach(r => trig[r.trigger] = (trig[r.trigger] || 0) + 1);
   const trigMax = Math.max(1, ...Object.values(trig));
@@ -239,67 +269,98 @@ function progressScreen() {
     cal += `<i class="${dayStatus(t)} ${dayKey(t) === today() ? 'today' : ''}">${n}</i>`;
   }
 
+  const head = done
+    ? `<section class="card ch-head done">
+        ${orbHTML(ORBS.find(o => o.days === GOAL_DAYS) || currentOrb(), 96)}
+        <div class="ch-day"><b>You did it.</b></div>
+        <p class="muted">${GOAL_DAYS} days free. The challenge is complete, and you’re on day ${d + 1}.</p>
+      </section>`
+    : `<section class="card ch-head">
+        <div class="ch-day"><b>Day ${challengeDay()}</b><span>of ${GOAL_DAYS}</span></div>
+        <div class="bar"><i style="width:${rewirePct()}%"></i></div>
+        <p class="ch-focus">${DAY_NOTES[challengeDay() - 1]}</p>
+        <p class="muted sm">Free by <b>${fmtDate(quitDate(), { month: 'short', day: 'numeric' })}</b>. A relapse sends you back to day 1${S.best > d ? `, but your best run of ${S.best} ${plural(S.best)} stays on record` : ''}.</p>
+      </section>`;
+
+  /* After day 30 the goal moves on to the next orb: 45, 60, 90, 180 days. */
+  let after = '';
+  if (done && next) {
+    const from = currentOrb().days, later = ORBS.filter(o => o.days > next.days);
+    after = `<section class="card ch-next">
+        <div class="row between"><h3>Next: ${next.days} days</h3><span class="muted sm">${next.days - d} ${plural(next.days - d)} to go</span></div>
+        <div class="bar"><i style="width:${Math.min(100, (d - from) / (next.days - from) * 100)}%"></i></div>
+        <div class="row">${orbHTML(next, 40, 'still')}<p class="muted sm">Reach day ${next.days} to unlock <b>${next.name}</b>.${later.length ? ` After that: ${later.map(o => `${o.name} at ${o.days}`).join(', ')}.` : ''}</p></div>
+      </section>`;
+  } else if (done) {
+    after = `<section class="card ch-next"><h3>Every orb unlocked</h3><p class="muted sm">There’s no next milestone. Every day from here is yours.</p></section>`;
+  }
+
   return `
-  <header class="topbar"><h2 class="title">Progress</h2><button class="iconbtn" data-act="open-orbs" aria-label="Achievements">${icon('trophy')}</button></header>
+  <header class="topbar"><h2 class="title">30-day challenge</h2><button class="iconbtn" data-act="open-orbs" aria-label="Achievements">${icon('trophy')}</button></header>
   <div class="prog-grid"><div class="prog-main">
-  <section class="ringwrap">
-    ${ringSVG(pct, 210, 16)}
-    <div class="ring-center"><span class="muted sm">Recovery</span><b>${pct.toFixed(0)}%</b><span class="muted sm">${d} day streak</span></div>
-  </section>
-  <section class="card quit">
-    <div><p class="muted sm">You’re on track to quit by</p><div class="quit-date">${fmtDate(quitDate())}</div></div>
-    ${icon('target', 30)}
-  </section>
-  <div class="stats">
-    <div class="stat"><b>${d}</b><span>Current streak</span></div>
+  ${head}
+  ${after}
+  <div class="stats three">
+    <div class="stat"><b>${cleanDays()}</b><span>Clean days</span></div>
     <div class="stat"><b>${bestDays()}</b><span>Best streak</span></div>
-    <div class="stat"><b>${cleanDays}</b><span>Clean days</span></div>
     <div class="stat"><b>${Object.keys(S.pledges).length}</b><span>Pledges kept</span></div>
   </div>
+  <section class="card quit challenge" data-act="open-unwrapped">
+    <div><div class="quit-date">Your Unwrapped</div><p class="muted sm">${bestDays() >= GOAL_DAYS ? 'What it cost you, and what you’ve taken back.' : `What it cost you. The full story unlocks on day ${GOAL_DAYS}.`}</p></div>
+    ${icon('spark', 30)}
+  </section>
   </div><div class="prog-side">
   <section class="card">
-    <h3>Benefits unlocking</h3>
-    <p class="muted sm">Typical milestones, shown for illustration.</p>
-    ${benefits.map(([n, days, col]) => { const p = Math.min(100, d / days * 100); return `<div class="benefit"><div class="row between"><span>${n}</span><span class="muted sm">${p >= 100 ? 'Unlocked' : `Day ${days}`}</span></div><div class="bar thin"><i style="width:${p}%;background:${col}"></i></div></div>`; }).join('')}
+    <h3>Your path</h3>
+    ${challengePath()}
   </section>
-  <section class="card"><div class="row between"><h3>Urges</h3><span class="muted sm">Last 14 days</span></div>${barChart(urgeVals, urgeLabels)}</section>
-  <section class="card"><div class="row between"><h3>Mood</h3><span class="muted sm">Last 3 weeks</span></div>${lineChart(moods)}</section>
   <section class="card">
-    <div class="row between"><h3>${now.toLocaleDateString(undefined, { month: 'long' })}</h3><span class="legend"><i class="clean"></i>Clean<i class="relapse"></i>Reset</span></div>
+    <div class="row between"><h3>${now.toLocaleDateString(undefined, { month: 'long' })}</h3><span class="legend"><i class="clean"></i>Clean<i class="relapse"></i>Relapse</span></div>
     <div class="cal"><b>M</b><b>T</b><b>W</b><b>T</b><b>F</b><b>S</b><b>S</b>${cal}</div>
   </section>
   <section class="card">
     <h3>What trips you up</h3>
-    ${Object.entries(trig).sort((a, b) => b[1] - a[1]).map(([n, c]) => `<div class="benefit"><div class="row between"><span>${esc(n)}</span><span class="muted sm">${c}×</span></div><div class="bar thin"><i style="width:${c / trigMax * 100}%;background:var(--red)"></i></div></div>`).join('') || '<p class="muted">No resets logged.</p>'}
+    ${Object.entries(trig).sort((a, b) => b[1] - a[1]).map(([n, c]) => `<div class="benefit"><div class="row between"><span>${esc(n)}</span><span class="muted sm">${c}×</span></div><div class="bar thin"><i style="width:${c / trigMax * 100}%;background:var(--red)"></i></div></div>`).join('') || '<p class="muted">No relapses logged. If one happens, what set it off shows up here.</p>'}
   </section>
+  <section class="card"><div class="row between"><h3>Urges</h3><span class="muted sm">Last 14 days</span></div>${urgeVals.some(Boolean) ? barChart(urgeVals, urgeLabels) : '<p class="muted">No urges logged in the last two weeks.</p>'}</section>
+  <section class="card"><div class="row between"><h3>Mood</h3><span class="muted sm">Last 3 weeks</span></div>${lineChart(moods)}</section>
   </div></div>`;
 }
+
+/* Card colour for each breathing exercise (hue in degrees). */
+const BREATH_HUES = { calm: 172, box: 262, surf: 212 };
 
 function libraryScreen() {
   const next = LESSONS.find(l => !S.lessonsDone.includes(l.id)) || LESSONS[0];
   return `
   <header class="topbar"><h2 class="title">Library</h2><span class="muted sm">${S.lessonsDone.length}/${LESSONS.length} lessons</span></header>
+  <h4 class="sect first">Breathe</h4>
+  <div class="breaths">${EXERCISES.map(x => {
+    const cycle = x.phases.reduce((n, ph) => n + ph[1], 0), mins = Math.round(x.total / 30) / 2;   // to the nearest half minute
+    return `<button class="breath" data-act="breathe" data-id="${x.id}" style="--h:${BREATH_HUES[x.id] || 265};--cycle:${cycle}s">
+      <span class="breath-orb" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="tag">${mins} min</span>
+      <b>${x.name}</b>
+      <small>${x.sub}</small>
+      <span class="breath-go">${icon('play', 14)} Start</span>
+    </button>`;
+  }).join('')}</div>
+  <h4 class="sect">Lessons</h4>
   <section class="feature" data-act="open-lesson" data-id="${next.id}" style="--h:${next.hue}">
     <span class="tag">Up next · ${next.min} min</span>
     <h3>${next.title}</h3>
     <span class="feature-go">${icon('play', 16)} Start lesson</span>
   </section>
-  <h4 class="sect">Lessons</h4>
-  <div class="hscroll">${LESSONS.map(l => `<button class="lesson" data-act="open-lesson" data-id="${l.id}" style="--h:${l.hue}">
+  <div class="hscroll lessons">${LESSONS.map(l => `<button class="lesson" data-act="open-lesson" data-id="${l.id}" style="--h:${l.hue}">
     <span class="lesson-art">${S.lessonsDone.includes(l.id) ? icon('check', 22) : icon('book', 22)}</span>
     <span class="tag">${l.cat} · ${l.min} min</span><b>${l.title}</b></button>`).join('')}</div>
-  <div class="lib-two"><div>
-  <h4 class="sect">Breathing</h4>
-  <div class="list">${EXERCISES.map(x => `<button class="item" data-act="breathe" data-id="${x.id}"><span class="item-ic violet">${icon('leaf')}</span><span class="item-tx"><b>${x.name}</b><small>${x.sub} · ${Math.round(x.total / 60 * 10) / 10} min</small></span>${icon('chev', 18)}</button>`).join('')}</div>
-  </div><div>
   <h4 class="sect">Sounds</h4>
-  <div class="list">${SOUNDS.map(x => `<button class="item ${playing === x.id ? 'playing' : ''}" data-act="sound" data-id="${x.id}"><span class="item-ic cyan">${icon('wave')}</span><span class="item-tx"><b>${x.name}</b><small>${playing === x.id ? 'Playing — tap to stop' : x.sub}</small></span>${icon(playing === x.id ? 'x' : 'play', 18)}</button>`).join('')}</div>
-  </div></div>
+  <div class="list sounds">${SOUNDS.map(x => `<button class="item ${playing === x.id ? 'playing' : ''}" data-act="sound" data-id="${x.id}"><span class="item-ic cyan">${icon('wave')}</span><span class="item-tx"><b>${x.name}</b><small>${playing === x.id ? 'Playing — tap to stop' : x.sub}</small></span>${icon(playing === x.id ? 'x' : 'play', 18)}</button>`).join('')}</div>
+  </div>
   <h4 class="sect">Tools</h4>
   <div class="tiles">
     <button data-act="open-orbs">${icon('trophy', 24)}<b>Orbs</b><small>${ORBS.filter(o => streakDays() >= o.days).length} of ${ORBS.length}</small></button>
     <button data-act="open-journal">${icon('pen', 24)}<b>Journal</b><small>${S.journal.length} entries</small></button>
-    <button data-act="open-blocker">${icon('shield', 24)}<b>Blocker</b><small>${S.blocker.on ? 'On' : 'Off'}</small></button>
     <button data-act="open-reasons">${icon('heart', 24)}<b>My why</b><small>Read it back</small></button>
   </div>`;
 }
@@ -382,13 +443,13 @@ function profileScreen() {
     ${tog('reminder', 'Daily pledge reminder', 'A nudge each morning')}
     ${tog('milestones', 'Milestone alerts', 'When you unlock a new orb')}
     ${tog('discreet', 'Discreet mode', 'Hide wording on the lock screen')}
-    <button class="item" data-act="open-blocker"><span class="item-tx"><b>Content blocker</b><small>${S.blocker.on ? 'On' : 'Off'} · ${S.blocker.blocked} blocked</small></span>${icon('chev', 18)}</button>
     <button class="item" data-act="edit-profile"><span class="item-tx"><b>Name and reason</b><small>${esc(S.name)}, ${esc(S.age)}</small></span>${icon('chev', 18)}</button>
   </div>
   <h4 class="sect">Account</h4>
   <div class="list">
     <button class="item" data-act="edit-username"><span class="item-tx"><b>Username</b><small>${esc(ME ? ME.username : '')} · what other members see</small></span>${icon('chev', 18)}</button>
     <div class="item"><span class="item-tx"><b>Signed in with Google</b><small>${esc(ME ? ME.email : '')} · only you can see this</small></span></div>
+    ${membershipLine()}
     <button class="item" data-act="replay-onboarding"><span class="item-tx"><b>Retake the quiz</b><small>Update your goals and plan</small></span>${icon('chev', 18)}</button>
     <button class="item" data-act="sign-out"><span class="item-tx"><b>Sign out</b></span>${icon('chev', 18)}</button>
     <button class="item danger" data-act="delete-account"><span class="item-tx"><b>Delete my account</b><small>Removes all your data and posts</small></span>${icon('x', 18)}</button>
@@ -397,7 +458,7 @@ function profileScreen() {
   <p class="foot muted sm">QUITP · not medical advice</p>`;
 }
 
-const SCREENS = { home: homeScreen, progress: progressScreen, library: libraryScreen, community: communityScreen, profile: profileScreen };
+const SCREENS = { home: homeScreen, challenge: challengeScreen, library: libraryScreen, community: communityScreen, profile: profileScreen };
 
 function render(keepScroll) {
   const view = $('#view'), top = view.scrollTop;
@@ -438,7 +499,7 @@ const ACT = {
   ctab: el => { communityTab = el.dataset.v; render(true); },
   csort: el => { communitySort = el.dataset.v; FEED = null; render(true); },
   mood: el => {
-    S.checkins[today()] = +el.dataset.v; markTodo('checkin'); render(true);
+    S.checkins[today()] = +el.dataset.v; markTodo('checkin'); render(true); refreshOverlays();
     toast('Check-in saved');
   },
   vote: async (el, e) => {

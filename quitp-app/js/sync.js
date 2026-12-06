@@ -4,7 +4,7 @@
 
 /* Keys stored in user_state.data. startAt is not here: the server owns it (profiles.streak_start). */
 const PRIVATE_KEYS = ['name', 'age', 'score', 'reasons', 'firstDay', 'best', 'relapses', 'pledges', 'checkins',
-  'urges', 'todos', 'journal', 'goals', 'symptoms', 'lessonsDone', 'blocker', 'settings', 'plan', 'onboarded'];
+  'urges', 'todos', 'journal', 'goals', 'symptoms', 'lessonsDone', 'blocker', 'settings', 'plan', 'onboarded', 'habit'];
 
 function blankState() {
   const now = Date.now();
@@ -17,6 +17,7 @@ function blankState() {
     blocker: { on: false, cats: { adult: true, dating: false, social: false, gambling: false }, custom: [], blocked: 0 },
     settings: { reminder: true, milestones: true, discreet: false },
     plan: 'year',
+    habit: null,          // { perWeek, minutes } from the quiz: how much they watched before joining
   };
 }
 
@@ -70,4 +71,7 @@ function makeSaver(send, { delay = 800, onConflict = () => {}, onError = () => {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { PRIVATE_KEYS, blankState, toServer, fromServer, makeSaver };
+/* A memberships row counts while Stripe says the subscription is running, or for good once lifetime is paid. */
+function isMember(m) { return !!m && (m.status === 'active' || m.status === 'trialing'); }
+
+if (typeof module !== 'undefined') module.exports = { PRIVATE_KEYS, blankState, toServer, fromServer, makeSaver, isMember };

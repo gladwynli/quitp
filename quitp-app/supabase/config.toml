@@ -1,0 +1,7 @@
+# Both functions check who is calling themselves: billing verifies the user's token with
+# Supabase Auth, stripe-webhook verifies Stripe's signature. So the gateway check is off.
+[functions.billing]
+verify_jwt = false
+
+[functions.stripe-webhook]
+verify_jwt = false

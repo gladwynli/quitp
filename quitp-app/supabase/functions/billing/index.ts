@@ -1,0 +1,82 @@
+// Called by the signed-in app. { action: 'checkout', plan } → { url } of a Stripe Checkout page.
+// { action: 'cancel' } stops any running subscription (used before an account is deleted).
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { PLANS, stripe } from '../_shared/stripe.ts';
+
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
+const admin = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+
+// Pages Checkout may send people back to. Anything else falls back to the first one.
+const SITES = (Deno.env.get('SITE_URLS') ?? 'http://localhost:4173').split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean);
+
+const cors = (origin: string | null) => ({
+  'Access-Control-Allow-Origin': origin && SITES.includes(origin) ? origin : SITES[0],
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  Vary: 'Origin',
+});
+
+Deno.serve(async (req) => {
+  const origin = req.headers.get('Origin');
+  const reply = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { ...cors(origin), 'Content-Type': 'application/json' } });
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors(origin) });
+  if (req.method !== 'POST') return reply({ error: 'method_not_allowed' }, 405);
+
+  // Who is asking: the token is checked with Supabase Auth, not just decoded.
+  const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
+  const { data: auth } = await admin.auth.getUser(token);
+  const user = auth?.user;
+  if (!user) return reply({ error: 'not_signed_in' }, 401);
+
+  let input: { action?: string; plan?: string };
+  try { input = await req.json(); } catch { return reply({ error: 'bad_request' }, 400); }
+
+  const { data: row, error: readErr } = await admin.from('memberships').select('*').eq('user_id', user.id).maybeSingle();
+  if (readErr) return reply({ error: 'server_error' }, 500);
+
+  try {
+    if (input.action === 'cancel') {
+      if (row?.stripe_subscription_id && ['active', 'trialing', 'past_due', 'unpaid', 'paused'].includes(row.status)) {
+        await stripe('DELETE', `/subscriptions/${row.stripe_subscription_id}`);
+      }
+      return reply({ ok: true });
+    }
+
+    if (input.action === 'checkout') {
+      const plan = PLANS[input.plan ?? ''];
+      if (!plan) return reply({ error: 'bad_plan' }, 400);
+      if (row && ['active', 'trialing'].includes(row.status)) return reply({ error: 'already_member' }, 409);
+
+      const prices = await stripe('GET', '/prices', { lookup_keys: [plan.lookup], active: true, limit: 1 });
+      const price = prices.data?.[0];
+      if (!price) return reply({ error: 'price_missing' }, 500);
+
+      let customer = row?.stripe_customer_id;
+      if (!customer) {
+        customer = (await stripe('POST', '/customers', { email: user.email, metadata: { user_id: user.id } })).id;
+        const { error } = await admin.from('memberships').upsert({ user_id: user.id, stripe_customer_id: customer }, { onConflict: 'user_id' });
+        if (error) return reply({ error: 'server_error' }, 500);
+      }
+
+      const site = origin && SITES.includes(origin) ? origin : SITES[0];
+      const meta = { user_id: user.id, plan: input.plan };
+      const session = await stripe('POST', '/checkout/sessions', {
+        mode: plan.mode,
+        customer,
+        client_reference_id: user.id,
+        line_items: [{ price: price.id, quantity: 1 }],
+        metadata: meta,
+        ...(plan.mode === 'subscription' ? { subscription_data: { metadata: meta } } : { payment_intent_data: { metadata: meta } }),
+        success_url: `${site}/?checkout=success`,
+        cancel_url: `${site}/?checkout=cancel`,
+      });
+      return reply({ url: session.url });
+    }
+
+    return reply({ error: 'bad_action' }, 400);
+  } catch (e) {
+    console.error('billing', input.action, e);
+    return reply({ error: 'stripe_error' }, 502);
+  }
+});
