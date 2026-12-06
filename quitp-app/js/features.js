@@ -1,6 +1,6 @@
 'use strict';
 /* Overlays and features: pledge, breathing, reset, panic, journal,
-   blocker, orbs, lessons, community posts, sounds, profile edits. */
+   orbs, lessons, community posts, sounds, profile edits. */
 
 /* ---------- overlay plumbing ---------- */
 function openOverlay(html, cls = 'full', renderFn) {
@@ -45,13 +45,13 @@ ACT.close = el => closeOverlay(el.closest('.ov'));
 /* Desktop: clicking the dimmed area outside a dialog closes it. */
 $('#overlays').addEventListener('click', e => {
   const top = topOverlay();
-  if (e.target === e.currentTarget && top && !top.classList.contains('ob')) closeOverlay(top);
+  if (e.target === e.currentTarget && top && !top.classList.contains('ob') && !top.classList.contains('locked')) closeOverlay(top);
 });
 
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   const top = topOverlay();
-  if (top && !top.classList.contains('ob')) closeOverlay(top);
+  if (top && !top.classList.contains('ob') && !top.classList.contains('locked')) closeOverlay(top);
 });
 
 /* ---------- pledge ---------- */
@@ -84,69 +84,177 @@ ACT.pledge = () => {
 /* ---------- breathing ---------- */
 const fmtClock = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 
+/* Runs an exercise inside box, which holds .b-ink (canvas), .b-word and .b-label. It loops until stopped.
+   Each phase moves the lungs from where they were to full (1) or empty (0); a hold keeps them where they are.
+   Returns a function that stops it. */
+function runBreath(box, ex) {
+  const lab = $('.b-label', box), word = $('.b-word', box);
+  let i = 0, timer, move = { from: 0, to: 0, at: 0, secs: 1 };
+  const phase = () => {
+    const p = ex.phases[i++ % ex.phases.length], full = p[2] > 1 ? 1 : 0;
+    lab.textContent = p[0];
+    word.textContent = full === move.to ? 'Hold' : full ? 'In' : 'Out';
+    move = { from: move.to, to: full, at: performance.now(), secs: p[1] };
+    timer = setTimeout(phase, p[1] * 1000);
+  };
+  timer = setTimeout(phase, 900);
+  const stopInk = inkCircle($('.b-ink', box), (typeof BREATH_HUES !== 'undefined' && BREATH_HUES[ex.id]) || 262, now => {
+    const x = Math.min(1, Math.max(0, (now - move.at) / (move.secs * 1000)));
+    return move.from + (move.to - move.from) * (1 - Math.cos(Math.PI * x)) / 2;
+  });
+  return () => { clearTimeout(timer); stopInk(); };
+}
+const BREATH_STAGE = `<div class="b-stage"><canvas class="b-ink" aria-hidden="true"></canvas><span class="b-word" aria-hidden="true">Ready</span></div>
+      <p class="b-label" aria-live="polite">Get comfortable</p>`;
+
 function openBreathe(ex) {
   const el = openOverlay(`
     <button class="iconbtn ov-x" data-act="close" aria-label="Close">${icon('x')}</button>
     <div class="center-col">
       <p class="muted">${ex.name}</p>
-      <div class="b-stage"><div class="b-orb"></div></div>
-      <h2 class="display b-label">Get comfortable</h2>
+      ${BREATH_STAGE}
       <div class="hero-pill b-count">${fmtClock(ex.total)}</div>
     </div>`, 'full breathe');
-  const orb = $('.b-orb', el), lab = $('.b-label', el), cnt = $('.b-count', el);
-  let i = 0, left = ex.total, t1, t2;
-  const phase = () => {
-    const p = ex.phases[i++ % ex.phases.length];
-    lab.textContent = p[0];
-    orb.style.transitionDuration = p[1] + 's';
-    orb.style.transform = `scale(${p[2]})`;
-    t1 = setTimeout(phase, p[1] * 1000);
-  };
-  t1 = setTimeout(phase, 900);
-  t2 = setInterval(() => {
+  const cnt = $('.b-count', el), stop = runBreath(el, ex);
+  let left = ex.total;
+  const clock = setInterval(() => {
     left--; cnt.textContent = fmtClock(Math.max(0, left));
     if (left <= 0) { markTodo('meditate'); closeOverlay(el); render(true); toast('Session complete. Nicely done.'); }
   }, 1000);
-  el._onclose = () => { clearTimeout(t1); clearInterval(t2); };
+  el._onclose = () => { clearInterval(clock); stop(); };
+}
+
+/* The breathing circle: a ring of wet ink, drawn in light. It draws in tight as the lungs fill and
+   spreads wide as they empty. Three layers, back to front:
+     glow   – one soft halo
+     wash   – a wide, half-transparent ring under the stroke
+     stroke – many thin strands, each a slightly different ring, some running dry and breaking up
+   level(now) says how full the lungs are, 0 to 1. Returns a function that stops the drawing. */
+function inkCircle(canvas, hue, level) {
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, rnd = Math.random;
+  const strands = Array.from({ length: 60 }, () => ({ o: (rnd() + rnd() + rnd()) / 1.5 - 1, w: 0.6 + rnd() * 2.8, a: 0.07 + rnd() * 0.3, p: rnd() * 6.283, dry: rnd() < 0.45, dash: 30 + rnd() * 160, gap: 6 + rnd() * 46, spin: (rnd() - 0.5) * 0.1 }));
+  let raf = 0, shown = 0, last = 0;
+
+  function frame(now) {
+    raf = requestAnimationFrame(frame);
+    const box = canvas.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+    const w = Math.round(box.width), h = Math.round(box.height);
+    if (!w || !h) return;
+    if (canvas.width !== w * dpr || canvas.height !== h * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
+    const g = canvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+
+    const t = calm ? 0 : now / 1000, S = Math.min(w, h), cx = w / 2, cy = h / 2;
+    const dt = Math.min(0.1, (now - (last || now)) / 1000);
+    last = now;
+    shown += (level(now) - shown) * Math.min(1, dt * 8);
+    const open = 1 - shown;                                    // widest with empty lungs
+
+    const R = S * (0.2 + 0.17 * open), T = S * (0.03 + 0.026 * open);
+    // The ring is never a perfect circle: it leans and shifts a little as a whole
+    const lean = a => S * 0.009 * (Math.sin(a * 2 + t * 0.21) + 0.6 * Math.sin(a * 3 - t * 0.33 + 1.1));
+    const ring = radius => {
+      g.beginPath();
+      for (let n = 0; n <= 72; n++) {
+        const a = n / 72 * 6.2832, r = radius(a);
+        if (n) g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); else g.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      }
+      g.closePath();
+    };
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    // Colour: the app's own violet-to-cyan, running round the ring and turning slowly
+    const sweep = g.createConicGradient(t * 0.12, cx, cy);
+    sweep.addColorStop(0, '#7b45ee'); sweep.addColorStop(0.3, '#a784ff'); sweep.addColorStop(0.55, '#43dcf0'); sweep.addColorStop(0.8, '#a784ff'); sweep.addColorStop(1, '#7b45ee');
+
+    // Glow: one soft halo under everything, wider as the circle spreads
+    const soak = 0.55 + 0.45 * open;
+    g.save();
+    g.shadowColor = 'rgba(123, 69, 238, .85)'; g.shadowBlur = S * 0.11 * soak;
+    ring(a => R + lean(a)); g.strokeStyle = sweep; g.globalAlpha = 0.5; g.lineWidth = T * 0.9; g.stroke();
+    g.restore();
+
+    // Wash, then the stroke itself: coloured strands, with a few pale ones as highlights
+    g.globalAlpha = 0.28;
+    ring(a => R + lean(a)); g.strokeStyle = sweep; g.lineWidth = T * 1.5; g.stroke();
+    strands.forEach((k, n) => {
+      const turn = t * k.spin + k.p;
+      ring(a => R + lean(a) + k.o * T * 0.56 * (1 + 0.3 * Math.sin(a * 2 + k.p)) + S * 0.004 * Math.sin(a * 5 + turn * 3));
+      g.setLineDash(k.dry ? [k.dash, k.gap] : []);
+      g.lineDashOffset = turn * 60;
+      g.strokeStyle = n % 6 ? sweep : '#f1ecff';
+      g.globalAlpha = n % 6 ? k.a * 0.8 : k.a * 0.5;
+      g.lineWidth = k.w * (S / 420) * (0.85 + 0.4 * open);
+      g.stroke();
+    });
+    g.setLineDash([]); g.globalAlpha = 1;
+  }
+  raf = requestAnimationFrame(frame);
+  return () => cancelAnimationFrame(raf);
 }
 ACT.meditate = () => openBreathe(EXERCISES[0]);
 ACT.breathe = el => openBreathe(EXERCISES.find(x => x.id === el.dataset.id) || EXERCISES[0]);
 
 /* ---------- reset (log a relapse) ---------- */
+const UNDO_MS = 6000;
+let pendingReset = null;      // a relapse just logged that can still be undone: { before, timer }
+
 ACT.reset = () => {
   openOverlay(sheet(`
-    <h2>Reset your timer?</h2>
-    <p class="muted">A slip doesn’t erase the ${streakDays()} ${streakDays() === 1 ? 'day' : 'days'} you just did. Log it honestly and start again from now.</p>
+    <h2>Log a relapse?</h2>
+    <p class="muted">A relapse doesn’t erase the ${streakDays()} ${streakDays() === 1 ? 'day' : 'days'} you just did. Log it honestly and start again from now.</p>
     <p class="label">What set it off?</p>
     <div class="chips" id="trigChips">${TRIGGERS.map((t, i) => `<button class="chipbtn ${i ? '' : 'on'}" data-act="pick-chip">${t}</button>`).join('')}</div>
     <textarea id="resetNote" rows="2" placeholder="Anything you want to remember about it (optional)"></textarea>
-    <button class="btn red" data-act="confirm-reset">Reset timer</button>
+    <button class="btn red" data-act="confirm-reset">I relapsed</button>
     <button class="btn ghost" data-act="close">I’m still going</button>`), 'sheet');
 };
 ACT['pick-chip'] = el => { $$('.chipbtn', el.parentElement).forEach(b => b.classList.toggle('on', b === el)); };
+
+/* The timer restarts on screen straight away, but nothing is saved or sent until the undo window
+   closes (or the page is hidden), so Undo simply puts the old values back. */
 ACT['confirm-reset'] = el => {
   const ov = el.closest('.ov');
   const trigger = ($('.chipbtn.on', ov) || {}).textContent || 'Something else';
   const note = $('#resetNote', ov).value.trim().slice(0, 300);
+  commitReset();                                             // an earlier one still waiting
+  const before = { startAt: S.startAt, best: S.best, relapses: S.relapses.slice(), journal: S.journal.slice() };
   S.best = bestDays();
   S.relapses.unshift({ at: Date.now(), trigger, note });
   S.startAt = Date.now();
-  if (note) S.journal.unshift({ id: 'j' + Date.now(), at: Date.now(), mood: 2, text: `Reset (${trigger}). ${note}` });
-  save();
+  if (note) S.journal.unshift({ id: 'j' + Date.now(), at: Date.now(), mood: 2, text: `Relapse (${trigger}). ${note}` });
   closeAll(); render();
-  toast('Timer reset. Day one starts now.');
-  DB.resetStreak().then(at => { S.startAt = at; render(true); }).catch(() => toast('Couldn’t reach the server. Your reset is saved on this device.'));
+  pendingReset = { before, timer: setTimeout(commitReset, UNDO_MS) };
+  toast('Relapse logged. Day one starts now.', { action: ['Undo', 'undo-reset'], ms: UNDO_MS });
 };
+ACT['undo-reset'] = () => {
+  if (!pendingReset) return;
+  clearTimeout(pendingReset.timer);
+  Object.assign(S, pendingReset.before);
+  pendingReset = null;
+  save();                                                    // in case something else saved in between
+  render(); refreshOverlays();
+  toast('Undone. Your streak is back.');
+};
+function commitReset() {
+  if (!pendingReset) return;
+  clearTimeout(pendingReset.timer);
+  pendingReset = null;
+  save();
+  DB.resetStreak().then(at => { S.startAt = at; render(true); }).catch(() => toast('Couldn’t reach the server. Your relapse is saved on this device.'));
+}
+/* Leaving the page ends the undo window early, so a logged relapse is never lost. */
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') commitReset(); });
+window.addEventListener('pagehide', commitReset);
 
 /* ---------- more menu ---------- */
 ACT.more = () => {
   const items = [
     ['open-journal', 'pen', 'Journal', `${S.journal.length} entries`],
     ['open-orbs', 'trophy', 'Achievements', `${ORBS.filter(o => streakDays() >= o.days).length} of ${ORBS.length} orbs`],
-    ['open-challenge', 'target', '28-day challenge', `Day ${Math.min(28, streakDays())} of 28`],
-    ['open-blocker', 'shield', 'Content blocker', S.blocker.on ? 'On' : 'Off'],
+    ['open-challenge', 'target', '30-day challenge', challengeDone() ? 'Complete' : `Day ${challengeDay()} of ${GOAL_DAYS}`],
     ['open-reasons', 'heart', 'My why', 'The reason you started'],
-    ['open-board', 'users', 'Leaderboard', 'See where you rank'],
+    ['reset', 'reset', 'I relapsed', 'Log it and start again from now'],
   ];
   openOverlay(sheet(`<h2>More</h2><div class="list flat">${items.map(([a, ic, t, s]) => `<button class="item" data-act="${a}" data-from-sheet="1"><span class="item-ic violet">${icon(ic)}</span><span class="item-tx"><b>${t}</b><small>${s}</small></span>${icon('chev', 18)}</button>`).join('')}</div>`), 'sheet');
 };
@@ -162,38 +270,31 @@ ACT['open-board'] = () => { communityTab = 'board'; go('community'); };
 let camStream = null;
 function stopCam() { if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; } }
 
+/* The Panic Button: the breathing circle starts straight away and keeps going, with the ways out underneath it. */
 ACT.panic = () => {
   S.urges[today()] = (S.urges[today()] || 0) + 1; save();
-  const lines = [S.reasons, ...REMINDERS];
   const el = openOverlay(`
     <video class="panic-cam" autoplay playsinline muted hidden></video>
     <div class="panic-tint"></div>
     <header class="panic-head"><span class="logo sm">QUITP</span><button class="iconbtn" data-act="close" aria-label="Close">${icon('x')}</button></header>
     <div class="center-col">
-      <h1 class="panic-title">STOP.</h1>
-      <p class="panic-sub">Don’t go back to zero.</p>
-      <p class="panic-line" id="panicLine">${esc(lines[0])}</p>
-      <div class="panic-streak">${icon('flame', 18)} ${streakDays()} ${streakDays() === 1 ? 'day' : 'days'} on the line</div>
+      ${BREATH_STAGE}
     </div>
     <div class="panic-actions">
       <button class="btn ghost-w" data-act="panic-mirror">${icon('camera', 18)} Look at yourself</button>
       <button class="btn white" data-act="panic-help">I’m thinking of relapsing</button>
       <button class="btn outline-w" data-act="reset" data-from-sheet="1">I relapsed</button>
-    </div>`, 'full panicov');
-  let i = 0;
-  const line = $('#panicLine', el);
-  const t = setInterval(() => {
-    line.classList.add('out');
-    setTimeout(() => { line.textContent = lines[++i % lines.length]; line.classList.remove('out'); }, 350);
-  }, 3600);
-  el._onclose = () => { clearInterval(t); stopCam(); };
+    </div>`, 'full panicov breathing');
+  const stop = runBreath(el, EXERCISES[0]);
+  const done = setTimeout(() => markTodo('meditate'), 60000);      // a full minute here counts as today's breathing session
+  el._onclose = () => { stop(); clearTimeout(done); stopCam(); };
 };
 
 ACT['panic-mirror'] = async el => {
   const ov = el.closest('.ov'), vid = $('.panic-cam', ov);
   if (camStream) { stopCam(); vid.hidden = true; el.lastChild.textContent = ' Look at yourself'; return; }
   try {
-    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });   // ask for full HD; the default is 640×480, which goes soft full-screen
     vid.srcObject = camStream; vid.hidden = false;
     el.lastChild.textContent = ' Turn camera off';
   } catch (err) {
@@ -217,7 +318,6 @@ ACT['urge-passed'] = () => { closeAll(); toast('Urge beaten. That’s how it’s
 document.addEventListener('submit', e => {
   e.preventDefault();
   if (e.target.id === 'commentForm') addComment(e.target);
-  if (e.target.id === 'blockForm') addBlocked(e.target);
 });
 
 /* ---------- journal ---------- */
@@ -242,41 +342,6 @@ ACT['journal-save'] = el => {
 };
 ACT['journal-del'] = el => { S.journal = S.journal.filter(j => j.id !== el.dataset.id); save(); refreshOverlays(); render(true); };
 
-/* ---------- blocker (interface only) ---------- */
-const BLOCK_CATS = [['adult', 'Adult sites', 'Known explicit domains'], ['dating', 'Dating and hookup apps', 'Common trigger apps'], ['social', 'Explicit social feeds', 'Filters flagged accounts and tags'], ['gambling', 'Gambling', 'Betting and casino sites']];
-function blockerPage() {
-  const b = S.blocker;
-  return `${pageHead('Content blocker', '<span class="demo-tag">list only</span>')}
-  <div class="page-body">
-    <section class="card shieldcard ${b.on ? 'on' : ''}">
-      <span class="badge-ic ${b.on ? 'green' : ''}">${icon('shield', 34)}</span>
-      <h3>${b.on ? 'Protection is on' : 'Protection is off'}</h3>
-      <p class="muted sm">${b.blocked} attempts blocked this month</p>
-      <label class="bigswitch"><input type="checkbox" class="switch" data-block="on" ${b.on ? 'checked' : ''}> <span>${b.on ? 'Turn off' : 'Turn on'}</span></label>
-    </section>
-    <h4 class="sect">Categories</h4>
-    <div class="list">${BLOCK_CATS.map(([k, t, s]) => `<label class="item"><span class="item-tx"><b>${t}</b><small>${s}</small></span><input type="checkbox" class="switch" data-block="${k}" ${b.cats[k] ? 'checked' : ''} ${b.on ? '' : 'disabled'}></label>`).join('')}</div>
-    <h4 class="sect">Your blocklist</h4>
-    <form class="composer inline" id="blockForm"><input name="d" autocomplete="off" maxlength="80" placeholder="Add a site, e.g. example.com" aria-label="Site to block"><button class="iconbtn solid" aria-label="Add">${icon('plus', 18)}</button></form>
-    <div class="list">${b.custom.map((d, i) => `<div class="item"><span class="item-tx"><b>${esc(d)}</b></span><button class="iconbtn" data-act="block-del" data-i="${i}" aria-label="Remove ${esc(d)}">${icon('x', 16)}</button></div>`).join('') || '<p class="empty muted">No custom sites yet.</p>'}</div>
-    <p class="muted sm foot">A website can’t block other sites, so this saves your list and settings only. Use your phone’s or browser’s built-in content filters to enforce it.</p>
-  </div>`;
-}
-ACT['open-blocker'] = () => openPage(blockerPage);
-document.addEventListener('change', e => {
-  const k = e.target.dataset && e.target.dataset.block;
-  if (!k) return;
-  if (k === 'on') S.blocker.on = e.target.checked; else S.blocker.cats[k] = e.target.checked;
-  save(); refreshOverlays(); render(true);
-});
-function addBlocked(form) {
-  const d = form.d.value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d)) return toast('Enter a site like example.com');
-  if (!S.blocker.custom.includes(d)) S.blocker.custom.unshift(d);
-  save(); refreshOverlays();
-}
-ACT['block-del'] = el => { S.blocker.custom.splice(+el.dataset.i, 1); save(); refreshOverlays(); };
-
 /* ---------- orbs / achievements ---------- */
 function orbsPage() {
   const d = streakDays(), cur = currentOrb(), nx = nextOrb();
@@ -291,18 +356,17 @@ function orbsPage() {
 }
 ACT['open-orbs'] = () => openPage(orbsPage);
 
-/* ---------- 28-day challenge ---------- */
-function challengePage() {
-  const d = Math.min(28, streakDays());
-  return `${pageHead('28-day challenge')}
-  <div class="page-body">
-    <section class="card"><h3>${d >= 28 ? 'Challenge complete' : `Day ${d} of 28`}</h3><p class="muted sm">Four clean weeks, one day at a time. A reset sends you back to day zero.</p><div class="bar"><i style="width:${d / 28 * 100}%"></i></div></section>
-    <div class="cgrid">${Array.from({ length: 28 }, (_, i) => `<div class="${i < d ? 'on' : i === d ? 'now' : ''}">${i < d ? icon('check', 16) : i + 1}</div>`).join('')}</div>
-    <h4 class="sect">Weekly focus</h4>
-    <div class="list">${[['Week 1', 'Get through each day. Pledge every morning.'], ['Week 2', 'Name your three triggers and plan for them.'], ['Week 3', 'Fill the empty hours with something you chose.'], ['Week 4', 'Tell one person. Make it real.']].map(([t, s], i) => `<div class="item ${d >= (i + 1) * 7 ? 'done-item' : ''}"><span class="item-ic ${d >= (i + 1) * 7 ? 'green' : 'violet'}">${icon(d >= (i + 1) * 7 ? 'check' : 'target')}</span><span class="item-tx"><b>${t}</b><small>${s}</small></span></div>`).join('')}</div>
-  </div>`;
-}
-ACT['open-challenge'] = () => openPage(challengePage);
+/* ---------- 30-day challenge: lives in its own tab (challengeScreen in app.js) ---------- */
+ACT['open-challenge'] = () => go('challenge');
+/* A stop on the trail you have reached: that day's note. */
+ACT['open-day'] = el => {
+  const n = +el.dataset.day, o = ORBS.find(o => o.days === n), earned = streakDays() >= n;
+  openOverlay(sheet(`${o ? orbHTML(o, 72, earned ? 'still' : 'still dim') : ''}
+    <h2>Day ${n}${o && earned ? ` · ${o.name}` : ''}</h2>
+    <blockquote class="big">${DAY_NOTES[n - 1]}</blockquote>
+    ${o && !earned ? `<p class="muted sm">Finish today to earn the ${o.name} orb.</p>` : ''}
+    <button class="btn violet" data-act="close">${n === challengeDay() && !challengeDone() ? 'Keep going' : 'Close'}</button>`), 'sheet centered');
+};
 
 /* ---------- my why ---------- */
 ACT['open-reasons'] = () => {
@@ -324,6 +388,8 @@ ACT['open-lesson'] = el => {
       <span class="tag">${l.cat} · ${l.min} min read</span>
       <h1>${l.title}</h1>
       ${l.body.map(p => `<p>${p}</p>`).join('')}
+      <aside class="reader-do"><span class="tag">Do this</span><p>${l.todo}</p></aside>
+      <div class="reader-src"><span class="tag">Sources</span>${l.src.map(x => `<p>${x}</p>`).join('')}</div>
       <button class="btn ${done ? 'ghost' : 'violet'}" data-act="lesson-done" data-id="${l.id}">${done ? 'Completed ✓' : 'Mark as complete'}</button>
     </div>`;
   });

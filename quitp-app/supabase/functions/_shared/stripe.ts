@@ -1,0 +1,59 @@
+// Small Stripe client over fetch, so the functions carry no SDK. Throws Error(message) on a non-2xx reply.
+
+const KEY = Deno.env.get('STRIPE_SECRET_KEY') ?? '';
+
+/** Flattens { a: { b: 1 }, c: [2] } into Stripe's form encoding: a[b]=1&c[0]=2 */
+function form(obj: Record<string, unknown>, prefix = '', out = new URLSearchParams()): URLSearchParams {
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === undefined || v === null) continue;
+    const key = prefix ? `${prefix}[${k}]` : k;
+    if (typeof v === 'object') form(v as Record<string, unknown>, key, out);
+    else out.append(key, String(v));
+  }
+  return out;
+}
+
+export async function stripe(method: 'GET' | 'POST' | 'DELETE', path: string, params: Record<string, unknown> = {}) {
+  if (!KEY) throw new Error('STRIPE_SECRET_KEY is not set');
+  const body = form(params);
+  const url = 'https://api.stripe.com/v1' + path + (method === 'GET' && [...body].length ? '?' + body : '');
+  const res = await fetch(url, {
+    method,
+    headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: method === 'GET' ? undefined : body,
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json?.error?.message ?? `Stripe ${res.status}`);
+  return json;
+}
+
+/** Checks a webhook's Stripe-Signature header against the raw body. */
+export async function verifyWebhook(raw: string, header: string | null, secret: string, toleranceSec = 300): Promise<boolean> {
+  if (!header || !secret) return false;
+  const parts = header.split(',').map((p) => p.split('='));
+  const t = parts.find(([k]) => k === 't')?.[1];
+  const sent = parts.filter(([k]) => k === 'v1').map(([, v]) => v);
+  if (!t || !sent.length || Math.abs(Date.now() / 1000 - Number(t)) > toleranceSec) return false;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${t}.${raw}`)));
+  const want = [...mac].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return sent.some((sig) => {
+    if (sig.length !== want.length) return false;
+    let diff = 0;                                  // compare without stopping early
+    for (let i = 0; i < want.length; i++) diff |= sig.charCodeAt(i) ^ want.charCodeAt(i);
+    return diff === 0;
+  });
+}
+
+/** Price lookup keys, created by scripts/stripe-setup.mjs. */
+export const PLANS: Record<string, { lookup: string; mode: 'subscription' | 'payment' }> = {
+  year: { lookup: 'quitp_year', mode: 'subscription' },
+  month: { lookup: 'quitp_month', mode: 'subscription' },
+  life: { lookup: 'quitp_life', mode: 'payment' },
+};
+
+/** When the paid period ends. Newer Stripe API versions keep it on the subscription's item. */
+export function periodEnd(sub: any): string | null {
+  const s = sub?.current_period_end ?? sub?.items?.data?.[0]?.current_period_end;
+  return s ? new Date(s * 1000).toISOString() : null;
+}

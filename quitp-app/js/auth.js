@@ -102,12 +102,14 @@ async function submitUsername(form) {
 async function finishSignup(p) {
   const sess = await DB.session(), me = await DB.loadMe();
   applyMe(me, sess.user);
-  Object.assign(S, { name: p.name, age: p.age, score: p.score, symptoms: p.symptoms, goals: p.goals, plan: p.plan, reasons: S.reasons || p.reasons || '', onboarded: true, firstDay: S.startAt });
+  Object.assign(S, { name: p.name, age: p.age, score: p.score, symptoms: p.symptoms, goals: p.goals, plan: p.plan, reasons: S.reasons || p.reasons || '', onboarded: true, firstDay: S.startAt, habit: p.habit || S.habit });
   persist();
   await SAVER.flush();
   clearPending();
   closeAll(); go('home');
-  toast(`Welcome, ${S.name || ME.username}. Day one starts now.`);
+  if (!PAYMENTS_LIVE) return toast(`Welcome, ${S.name || ME.username}. Day one starts now.`);
+  if (await checkMembership()) return toast(`Welcome back, ${S.name || ME.username}.`);   // already paid (e.g. a second device)
+  await startCheckout(p.plan);                 // they chose a plan on the paywall: straight to payment
 }
 
 async function underAge() {
@@ -120,8 +122,9 @@ async function underAge() {
 /* Onboarding hands over here when the quiz is done. */
 async function afterOnboarding(answers) {
   if (ME) {                                   // signed-in user replaying the quiz
-    Object.assign(S, { name: answers.name, age: answers.age, score: answers.score, symptoms: answers.symptoms, goals: answers.goals, plan: answers.plan });
+    Object.assign(S, { name: answers.name, age: answers.age, score: answers.score, symptoms: answers.symptoms, goals: answers.goals, plan: answers.plan, habit: answers.habit || S.habit });
     save(); closeAll(); go('home'); toast('Saved');
+    checkMembership();
     return;
   }
   writePending(answers);
@@ -149,7 +152,8 @@ async function enterApp() {
   }
   applyMe(me, sess.user);
   closeAll(); render();
-  if (!S.onboarded) startOnboarding();
+  if (!S.onboarded) return startOnboarding();
+  await checkMembership();
 }
 
 document.addEventListener('visibilitychange', async () => {
@@ -189,11 +193,14 @@ Object.assign(ACT, {
   },
   'delete-account': () => {
     openOverlay(sheet(`<h2>Delete your account?</h2>
-      <p class="muted">This permanently deletes your streak, journal, check-ins and everything you posted in the community. It can’t be undone.</p>
+      <p class="muted">This permanently deletes your streak, journal, check-ins and everything you posted in the community. Any subscription is cancelled. It can’t be undone.</p>
       <button class="btn red" data-act="delete-account-yes">Delete everything</button><button class="btn ghost" data-act="close">Cancel</button>`), 'sheet');
   },
   'delete-account-yes': async el => {
     el.disabled = true;
+    if (ME.member && ME.member.plan !== 'life') {          // stop the subscription first, or it would keep charging
+      try { await DB.billing('cancel'); } catch (e) { el.disabled = false; return toast('Couldn’t cancel your membership. Try again.'); }
+    }
     try { await DB.deleteMe(); } catch (e) { el.disabled = false; return toast('Couldn’t delete. Try again.'); }
     try { localStorage.removeItem(cacheKey()); } catch (e) { /* ignore */ }
     try { await DB.signOut(); } catch (e) { /* session already gone */ }

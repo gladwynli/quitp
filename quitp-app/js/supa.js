@@ -33,6 +33,21 @@ const DB = (() => {
     async setUsername(u) { must(await client.from('profiles').update({ username: u }).eq('id', await uid())); },
     async deleteMe() { must(await client.rpc('delete_me')); },
 
+    /* → { plan, status, current_period_end } or null when the user has never started a payment. */
+    async membership() {
+      return must(await client.from('memberships').select('plan, status, current_period_end').eq('user_id', await uid()).maybeSingle());
+    },
+    /* action 'checkout' → { url } of a Stripe Checkout page; 'cancel' stops a running subscription. Throws Error(code). */
+    async billing(action, plan) {
+      const { data, error } = await client.functions.invoke('billing', { body: { action, plan } });
+      if (error) {
+        let code = 'billing_failed';
+        try { code = (await error.context.json()).error || code; } catch (e) { /* no JSON body */ }
+        throw new Error(code);
+      }
+      return data;
+    },
+
     async feed(sort = 'new') { return must(await client.rpc('get_feed', { p_sort: sort, p_limit: 50 })); },
     async post({ title, body, tag }) { must(await client.from('posts').insert({ title, body, tag })); },
     async deletePost(id) { must(await client.from('posts').delete().eq('id', id)); },

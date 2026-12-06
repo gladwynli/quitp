@@ -1,6 +1,6 @@
 'use strict';
 /* Onboarding: welcome → quiz → analysis → symptoms → education → goals →
-   commitment signature → plan → paywall (demo; nothing is charged). */
+   commitment signature → plan → paywall (paid with Stripe after sign-in; see billing.js). */
 
 let OB = null;
 
@@ -199,30 +199,27 @@ const OB_STEPS = [
     return obShell(`<div class="center-col ob-split">
       <div class="ob-copy">
       <span class="badge-ic green">${icon('check', 34)}</span>
-      <h1 class="display">${esc(OB.name)}, your plan is ready.</h1>
+      <h1 class="display">${esc(OB.name)}, your 30-day plan is ready.</h1>
       <p class="lead">You could be free by</p>
       <div class="plan-date">${fmtDate(date)}</div>
       <div class="chips center">${(goals.length ? goals : GOALS.slice(0, 3)).map(([g, col]) => `<span class="pillchip" style="--gc:${col}">${g}</span>`).join('')}</div>
       </div>
       <div class="ob-art stretch"><div class="list plan-list">
-        ${[['hand', 'Pledge every morning'], ['alert', 'Panic Button for the hard minutes'], ['leaf', 'One breathing session a day'], ['users', 'Check in with the community']].map(([ic, t]) => `<div class="item"><span class="item-ic violet">${icon(ic)}</span><span class="item-tx"><b>${t}</b></span></div>`).join('')}
+        ${[['target', 'The 30-day challenge, one stage at a time'], ['hand', 'Pledge every morning'], ['alert', 'Panic Button for the hard minutes'], ['leaf', 'One breathing session a day']].map(([ic, t]) => `<div class="item"><span class="item-ic violet">${icon(ic)}</span><span class="item-tx"><b>${t}</b></span></div>`).join('')}
       </div></div>
     </div>`, { foot: obBtn('Become a member') });
   },
 
-  /* 29 paywall (demo) */
-  () => {
-    const plans = [['year', 'Yearly', '$29.99', '$2.50 / month', 'Best value'], ['month', 'Monthly', '$9.99', 'Billed monthly', ''], ['life', 'Lifetime', '$49.99', 'Pay once', '']];
-    return obShell(`<div class="ob-split">
+  /* 29 paywall: the plan picked here is paid for with Stripe once they have signed in */
+  () => obShell(`<div class="ob-split">
       <div class="ob-art"><div class="tilt small">${memberCard(0)}</div></div>
       <div class="ob-copy">
       <h1 class="display center">Become a member</h1>
-      <ul class="paylist">${['Live streak timer and orbs', 'Panic Button and breathing', 'Lessons and journal', 'Community and leaderboard'].map(t => `<li>${icon('check', 16)}${t}</li>`).join('')}</ul>
-      <div class="plans">${plans.map(([id, n, price, sub, badge]) => `<button class="plan ${OB.plan === id ? 'on' : ''}" data-act="ob-plan" data-v="${id}">${badge ? `<em>${badge}</em>` : ''}<b>${n}</b><span class="price">${price}</span><small>${sub}</small></button>`).join('')}</div>
+      <ul class="paylist">${['The 30-day challenge, stage by stage', 'Live streak timer and orbs', 'Panic Button and breathing', 'Lessons, journal and Unwrapped'].map(t => `<li>${icon('check', 16)}${t}</li>`).join('')}</ul>
+      ${plansHTML(OB.plan, 'ob-plan')}
       </div>
     </div>`,
-      { cls: 'pay', foot: obBtn('Continue', 'violet', 'ob-finish') + `<p class="muted sm center">Demo paywall. Nothing is charged and no payment details are collected.</p>` });
-  },
+    { cls: 'pay', foot: obBtn('Continue', 'violet', 'ob-finish') + `<p class="muted sm center">${PAYMENTS_LIVE ? 'Next you’ll sign in, then pay securely with Stripe.' : 'Payments aren’t switched on yet. Nothing is charged.'}</p>` }),
 ];
 
 const STEP = { calc: QUIZ_END + 1, sig: OB_STEPS.length - 3 };
@@ -262,7 +259,10 @@ function initSig() {
 }
 
 function finishOnboarding() {
+  const habit = {};
+  QUIZ.forEach((q, qi) => { if (q.habit && OB.answers[qi] != null) habit[q.habit] = q.vals[OB.answers[qi]]; });
   const answers = {
+    habit: habit.perWeek && habit.minutes ? habit : null,
     name: OB.name, age: OB.age, cleanDays: OB.cleanDays,
     symptoms: [...OB.symptoms], goals: [...OB.goals], plan: OB.plan,
     score: OB.answers.length ? obScore() : S.score,
