@@ -497,7 +497,17 @@ button.trail-node:focus-visible { outline: 2px solid #fff; outline-offset: 2px; 
   .hero { padding-top: 34px; }
   .hero .orb { --size: 230px !important; }
   .hero-big { font-size: 68px; }
+  /* Home, right column: roomier cards. More padding, more space between the cards and between the lines inside them. */
+  .home-side > .card { padding: 24px; margin-top: 16px; }
   .home-side > .card:first-child { margin-top: 0; }
+  .home-side > .card:not(.nextorb) > * + * { margin-top: 14px; }
+  .home-side .todo { gap: 6px; }
+  .home-side .todo li { padding: 10px 2px; }
+  .home-side .todo li:last-child { padding-bottom: 0; }      /* the card's own padding is the space under the last row */
+  .home-side .todo li.has-moods { gap: 14px; }
+  .home-side .moods { gap: 10px; }
+  .home-side .nextorb { gap: 18px; }
+  .home-side .nextorb-tx { gap: 12px; }
 
   .prog-grid { display: grid; grid-template-columns: 380px 1fr; gap: 28px; align-items: start; }
   .prog-main { position: sticky; top: 0; }
