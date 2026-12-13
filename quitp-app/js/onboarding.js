@@ -7,7 +7,7 @@ let OB = null;
 
 function startOnboarding() {
   closeAll();
-  OB = { i: 0, answers: [], name: S.name, age: S.age, cleanDays: 0, symptoms: new Set(S.symptoms), goals: new Set(S.goals), plan: S.plan, signed: false, timers: [] };
+  OB = { i: 0, answers: [], name: S.name, age: S.age, cleanDays: 0, symptoms: new Set(S.symptoms), goals: new Set(S.goals), plan: validPlan(S.plan), signed: false, timers: [] };
   OB.el = openOverlay('', 'full ob');
   OB.el._onclose = () => OB && OB.timers.forEach(clearTimeout);
   obRender();

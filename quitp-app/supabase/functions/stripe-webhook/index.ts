@@ -1,6 +1,6 @@
 // Stripe calls this when a payment or subscription changes. It is the only thing that marks someone a member.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { periodEnd, stripe, verifyWebhook } from '../_shared/stripe.ts';
+import { endsAtPeriodEnd, periodEnd, stripe, verifyWebhook } from '../_shared/stripe.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const SECRET = Deno.env.get('STRIPE_WEBHOOK_SECRET') ?? '';
@@ -24,11 +24,12 @@ async function onSubscription(sub: any) {
   }
   if (!userId || await hasLifetime(userId)) return;
   await save(userId, {
-    plan: sub.metadata?.plan === 'month' ? 'month' : 'year',
+    plan: 'month',                                 // the only subscription on sale
     status: sub.status,
     stripe_customer_id: sub.customer,
     stripe_subscription_id: sub.id,
     current_period_end: periodEnd(sub),
+    cancel_at_period_end: endsAtPeriodEnd(sub),
   });
 }
 
@@ -42,7 +43,7 @@ Deno.serve(async (req) => {
     if (event.type === 'checkout.session.completed') {
       const userId = obj.client_reference_id ?? obj.metadata?.user_id;
       if (userId && obj.mode === 'payment' && obj.payment_status === 'paid') {
-        await save(userId, { plan: 'life', status: 'active', stripe_customer_id: obj.customer, current_period_end: null });
+        await save(userId, { plan: 'life', status: 'active', stripe_customer_id: obj.customer, current_period_end: null, cancel_at_period_end: false });
       } else if (userId && obj.mode === 'subscription' && obj.subscription) {
         await onSubscription(await stripe('GET', `/subscriptions/${obj.subscription}`));
       }

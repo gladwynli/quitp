@@ -47,10 +47,14 @@ export async function verifyWebhook(raw: string, header: string | null, secret: 
 
 /** Price lookup keys, created by scripts/stripe-setup.mjs. */
 export const PLANS: Record<string, { lookup: string; mode: 'subscription' | 'payment' }> = {
-  year: { lookup: 'quitp_year', mode: 'subscription' },
   month: { lookup: 'quitp_month', mode: 'subscription' },
   life: { lookup: 'quitp_life', mode: 'payment' },
 };
+
+/** True once a subscription is set to stop at the end of the paid period. Newer Stripe API versions also report it as cancel_at. */
+export function endsAtPeriodEnd(sub: any): boolean {
+  return sub?.cancel_at_period_end === true || sub?.cancel_at != null;
+}
 
 /** When the paid period ends. Newer Stripe API versions keep it on the subscription's item. */
 export function periodEnd(sub: any): string | null {

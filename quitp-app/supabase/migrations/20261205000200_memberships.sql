@@ -3,7 +3,7 @@
 
 create table public.memberships (
   user_id uuid primary key references auth.users (id) on delete cascade,
-  plan text check (plan in ('year', 'month', 'life')),
+  plan text check (plan in ('month', 'life')),
   status text not null default 'none',            -- 'none' until paid, then Stripe's own status ('active', 'past_due', 'canceled', …)
   stripe_customer_id text unique,
   stripe_subscription_id text unique,

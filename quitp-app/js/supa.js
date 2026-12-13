@@ -34,11 +34,12 @@ const DB = (() => {
     async setUsername(u) { must(await client.from('profiles').update({ username: u }).eq('id', await uid())); },
     async deleteMe() { must(await client.rpc('delete_me')); },
 
-    /* → { plan, status, current_period_end } or null when the user has never started a payment. */
+    /* → { plan, status, current_period_end, cancel_at_period_end } or null when the user has never started a payment. */
     async membership() {
-      return must(await client.from('memberships').select('plan, status, current_period_end').eq('user_id', await uid()).maybeSingle());
+      return must(await client.from('memberships').select('plan, status, current_period_end, cancel_at_period_end').eq('user_id', await uid()).maybeSingle());
     },
-    /* action 'checkout' → { url } of a Stripe Checkout page; 'cancel' stops a running subscription. Throws Error(code). */
+    /* action 'checkout' → { url } of a Stripe Checkout page; 'cancel' stops a running subscription at once (account deletion);
+       'end' stops it at the end of the paid period and 'resume' undoes that, both → { membership }. Throws Error(code). */
     async billing(action, plan) {
       const { data, error } = await client.functions.invoke('billing', { body: { action, plan } });
       if (error) {

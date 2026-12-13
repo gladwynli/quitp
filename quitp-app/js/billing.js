@@ -2,11 +2,10 @@
 /* Membership: the paywall plans, the pay-to-enter gate, and the trip to Stripe Checkout and back.
    Who is a member is decided on the server (the Stripe webhook writes public.memberships). */
 
-const PLAN_LIST = [['year', 'Yearly', '$29.99', '$2.50 / month', 'Best value'], ['month', 'Monthly', '$9.99', 'Billed monthly', ''], ['life', 'Lifetime', '$49.99', 'Pay once', '']];
 const plansHTML = (picked, act) => `<div class="plans">${PLAN_LIST.map(([id, n, price, sub, badge]) =>
   `<button class="plan ${picked === id ? 'on' : ''}" type="button" data-act="${act}" data-v="${id}">${badge ? `<em>${badge}</em>` : ''}<b>${n}</b><span class="price">${price}</span><small>${sub}</small></button>`).join('')}</div>`;
 
-let gatePlan = 'year';
+let gatePlan = DEFAULT_PLAN;
 
 /* Run once the signed-in user's data is loaded. Resolves true when they may use the app;
    otherwise it has put the gate (or a redirect to Stripe) in front of it. */
@@ -43,7 +42,7 @@ async function confirmPayment() {
 }
 
 function showGate(msg = '') {
-  if (PLAN_LIST.some(p => p[0] === S.plan)) gatePlan = S.plan;
+  gatePlan = validPlan(S.plan);
   closeAll();
   openOverlay(authShell(`
     <h1 class="display">Become a member</h1>
@@ -58,7 +57,7 @@ function showGate(msg = '') {
 /* Sends the browser to Stripe Checkout for the chosen plan. */
 async function startCheckout(plan) {
   try {
-    const { url } = await DB.billing('checkout', plan);
+    const { url } = await DB.billing('checkout', validPlan(plan));
     location.href = url;
   } catch (e) {
     if (e.message === 'already_member') return checkMembership();
@@ -66,16 +65,40 @@ async function startCheckout(plan) {
   }
 }
 
-/* One line for the Profile tab. */
+/* One line for the Profile tab. A monthly membership opens a sheet where it can be cancelled, or kept after all. */
 function membershipLine() {
-  const m = ME && ME.member;
-  if (!m) return '';
-  const name = (PLAN_LIST.find(p => p[0] === m.plan) || [])[1] || 'Member';
-  const until = m.plan === 'life' || !m.current_period_end ? 'Yours for good' : `Renews ${fmtDate(m.current_period_end)}`;
-  return `<div class="item"><span class="item-tx"><b>Membership</b><small>${name} · ${until}</small></span></div>`;
+  const info = membershipInfo(ME && ME.member);
+  if (!info) return '';
+  const when = info.kind === 'life' ? 'Yours for good' : `${info.kind === 'ends' ? 'Ends' : 'Renews'} ${fmtDate(info.until)}`;
+  const tx = `<span class="item-tx"><b>Membership</b><small>${info.name} · ${when}</small></span>`;
+  return info.kind === 'life' ? `<div class="item">${tx}</div>` : `<button class="item" data-act="membership">${tx}${icon('chev', 18)}</button>`;
+}
+
+/* Cancels a monthly membership at the end of the paid period ('end'), or undoes that ('resume'). */
+async function changeRenewal(el, action, done) {
+  el.disabled = true;
+  try {
+    const { membership } = await DB.billing(action);
+    ME.member = membership;
+    closeOverlay(el.closest('.ov')); render(true); toast(done(membership));
+  } catch (e) { el.disabled = false; toast('Couldn’t update your membership. Try again.'); }
 }
 
 Object.assign(ACT, {
   'gate-plan': el => { gatePlan = el.dataset.v; $$('.plan', el.closest('.ov')).forEach(b => b.classList.toggle('on', b === el)); },
   pay: async el => { el.disabled = true; await startCheckout(gatePlan); el.disabled = false; },
+  membership: () => {
+    const info = membershipInfo(ME && ME.member);
+    if (!info || info.kind === 'life') return;
+    const day = fmtDate(info.until);
+    openOverlay(sheet(info.kind === 'ends'
+      ? `<h2>Your membership ends ${day}</h2>
+      <p class="muted">You won’t be charged again, and you keep full access until then. Changed your mind?</p>
+      <button class="btn violet" data-act="member-keep">Keep my membership</button><button class="btn ghost" data-act="close">Close</button>`
+      : `<h2>Cancel your membership?</h2>
+      <p class="muted">You won’t be charged again. You keep full access until ${day}.</p>
+      <button class="btn red" data-act="member-end">Cancel membership</button><button class="btn ghost" data-act="close">Keep it</button>`), 'sheet');
+  },
+  'member-end': el => changeRenewal(el, 'end', m => `Cancelled. You have access until ${fmtDate(m.current_period_end)}.`),
+  'member-keep': el => changeRenewal(el, 'resume', () => 'Your membership continues.'),
 });
