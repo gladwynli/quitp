@@ -50,7 +50,7 @@ function showSignIn(reason) {
     <h1 class="display">${reason === 'returning' ? 'Welcome back' : 'Save your progress'}</h1>
     <p class="lead">${reason === 'returning' ? 'Sign in to pick up where you left off.' : 'Sign in so your streak, journal and plan are kept safe and follow you to any device.'}</p>
     <button class="btn white google" data-act="google">${GOOGLE_ICON}Continue with Google</button>
-    <p class="muted sm">We only use your Google account to sign you in. Other members only ever see the username you choose. <a class="link sm" href="/privacy.html" target="_blank" rel="noopener">Privacy</a></p>
+    <p class="muted sm">We only use your Google account to sign you in. Your email stays private. <a class="link sm" href="/privacy" target="_blank" rel="noopener">Privacy</a> and <a class="link sm" href="/terms" target="_blank" rel="noopener">Terms</a>.</p>
     ${reason === 'returning' ? '<button class="link" data-act="auth-quiz">New here? Take the quiz</button>' : ''}`), 'full auth');
 }
 
@@ -58,7 +58,7 @@ function showUsername(err = '', value = '') {
   closeAll();
   openOverlay(authShell(`
     <h1 class="display">Pick a username</h1>
-    <p class="lead">This is the only name other members will see.</p>
+    <p class="lead">It stands in for your real name. You can change it later.</p>
     <form id="unameForm" class="fields">
       <input id="uname" maxlength="20" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. steady_river" value="${esc(value)}" aria-label="Username">
       <p class="muted sm">3–20 characters: lowercase letters, numbers and _</p>
@@ -72,6 +72,16 @@ function showUsername(err = '', value = '') {
 function showLoading() {
   closeAll();
   openOverlay(authShell(`${orbHTML(ORBS[0], 90)}<p class="muted">Loading your progress…</p>`), 'full auth');
+}
+
+/* The server can't be reached and there is nothing saved on this device to show instead. */
+function showOffline() {
+  closeAll();
+  openOverlay(authShell(`
+    ${orbHTML(ORBS[0], 90, 'still dim')}
+    <h1 class="display">Can’t connect</h1>
+    <p class="lead">QUITP couldn’t reach its server. Check your connection, then try again.</p>
+    <button class="btn violet" data-act="retry">Try again</button>`), 'full auth locked');
 }
 
 const USERNAME_ERRORS = {
@@ -102,7 +112,7 @@ async function submitUsername(form) {
 async function finishSignup(p) {
   const sess = await DB.session(), me = await DB.loadMe();
   applyMe(me, sess.user);
-  Object.assign(S, { name: p.name, age: p.age, score: p.score, symptoms: p.symptoms, goals: p.goals, plan: p.plan, reasons: S.reasons || p.reasons || '', onboarded: true, firstDay: S.startAt, habit: p.habit || S.habit });
+  Object.assign(S, { name: p.name, age: p.age, score: p.score, symptoms: p.symptoms, goals: p.goals, plan: p.plan, reasons: S.reasons || p.reasons || '', onboarded: true, firstDay: S.startAt, habit: p.habit || S.habit, source: p.source || S.source });
   persist();
   await SAVER.flush();
   clearPending();
@@ -122,7 +132,7 @@ async function underAge() {
 /* Onboarding hands over here when the quiz is done. */
 async function afterOnboarding(answers) {
   if (ME) {                                   // signed-in user replaying the quiz
-    Object.assign(S, { name: answers.name, age: answers.age, score: answers.score, symptoms: answers.symptoms, goals: answers.goals, plan: answers.plan, habit: answers.habit || S.habit });
+    Object.assign(S, { name: answers.name, age: answers.age, score: answers.score, symptoms: answers.symptoms, goals: answers.goals, plan: answers.plan, habit: answers.habit || S.habit, source: answers.source || S.source });
     save(); closeAll(); go('home'); toast('Saved');
     checkMembership();
     return;
@@ -133,6 +143,7 @@ async function afterOnboarding(answers) {
 
 /* ---------- boot ---------- */
 async function enterApp() {
+  if (!window.supabase) return showOffline();       // the sign-in library didn't load: nothing can be saved or fetched
   let sess;
   try { sess = await DB.session(); } catch (e) { sess = null; }
   if (!sess) {
@@ -144,7 +155,7 @@ async function enterApp() {
   let me;
   try { me = await DB.loadMe(); } catch (e) {
     if (cached) return toast('Offline. Showing your last saved data.');
-    return showSignIn('returning');
+    return showOffline();
   }
   if (!me) {
     if (readPending()) showUsername(); else startOnboarding();
@@ -170,6 +181,7 @@ Object.assign(ACT, {
     try { await DB.signInGoogle(); } catch (e) { el.disabled = false; toast('Couldn’t reach Google. Try again.'); }
   },
   'auth-quiz': () => startOnboarding(),
+  retry: () => location.reload(),
   'have-account': () => showSignIn('returning'),
   'sign-out': async () => {
     try { await SAVER.flush(); await DB.signOut(); } catch (e) { /* signing out anyway */ }
@@ -179,7 +191,7 @@ Object.assign(ACT, {
   },
   'edit-username': () => {
     openOverlay(sheet(`<h2>Username</h2>
-      <p class="muted sm">The only name other members see. 3–20 lowercase letters, numbers or _.</p>
+      <p class="muted sm">It stands in for your real name. 3–20 lowercase letters, numbers or _.</p>
       <input id="newUname" maxlength="20" autocapitalize="none" spellcheck="false" value="${esc(ME.username)}" aria-label="Username">
       <button class="btn violet" data-act="username-save">Save</button>`), 'sheet');
   },
@@ -193,7 +205,7 @@ Object.assign(ACT, {
   },
   'delete-account': () => {
     openOverlay(sheet(`<h2>Delete your account?</h2>
-      <p class="muted">This permanently deletes your streak, journal, check-ins and everything you posted in the community. Any subscription is cancelled. It can’t be undone.</p>
+      <p class="muted">This permanently deletes your account and everything in it: your streak, journal and check-ins${TABS.some(t => t[0] === 'community') ? ', and anything you posted' : ''}.${ME.member && ME.member.plan !== 'life' ? ' Your membership is cancelled.' : ''} It can’t be undone.</p>
       <button class="btn red" data-act="delete-account-yes">Delete everything</button><button class="btn ghost" data-act="close">Cancel</button>`), 'sheet');
   },
   'delete-account-yes': async el => {

@@ -2,6 +2,7 @@
 /* Every network call the app makes. Each function throws Error(message) on failure. */
 
 const DB = (() => {
+  if (!window.supabase) return null;       // its script didn't load: enterApp() shows "Can't connect" and never gets as far as using DB
   const client = window.supabase.createClient(SUPA_URL, SUPA_KEY, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' },
   });

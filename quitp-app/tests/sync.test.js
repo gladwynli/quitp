@@ -10,7 +10,29 @@ test('blankState has no demo data', () => {
   assert.deepEqual(s.relapses, []);
   assert.equal(s.name, '');
   assert.equal(s.best, 0);
-  assert.equal(s.blocker.on, false);
+});
+
+test('blankState carries where they heard about us and the last orb celebrated, both unset', () => {
+  const s = blankState();
+  assert.equal(s.source, null);
+  assert.equal(s.seenOrb, null);
+});
+
+test('source and seenOrb are saved to the account', () => {
+  const out = toServer({ ...blankState(), source: 'TikTok', seenOrb: 7 });
+  assert.equal(out.source, 'TikTok');
+  assert.equal(out.seenOrb, 7);
+  const back = fromServer(out, '2026-12-01T00:00:00Z');
+  assert.equal(back.source, 'TikTok');
+  assert.equal(back.seenOrb, 7);
+});
+
+test('state no longer carries the unused blocker and settings', () => {
+  const s = blankState();
+  assert.equal('blocker' in s, false);
+  assert.equal('settings' in s, false);
+  assert.equal(PRIVATE_KEYS.includes('blocker'), false);
+  assert.equal(PRIVATE_KEYS.includes('settings'), false);
 });
 
 test('toServer drops startAt and unknown keys', () => {

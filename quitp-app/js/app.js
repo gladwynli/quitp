@@ -37,14 +37,6 @@ function ago(t) {
   return Math.round(m / 1440) + 'd ago';
 }
 
-function timerParts() {
-  const ms = elapsed();
-  const d = Math.floor(ms / DAY), h = Math.floor(ms % DAY / HOUR), m = Math.floor(ms % HOUR / MIN), s = Math.floor(ms % MIN / 1000);
-  if (d > 0) return [d + (d === 1 ? ' day' : ' days'), `${h}hr ${m}m ${s}s`];
-  if (h > 0) return [h + (h === 1 ? ' hour' : ' hours'), `${m}m ${s}s`];
-  return [m + (m === 1 ? ' minute' : ' minutes'), `${s}s`];
-}
-
 function dayStatus(t) {
   const k = dayKey(t);
   if (k > today()) return 'future';
@@ -56,16 +48,13 @@ function dayStatus(t) {
 /* ---------- small UI pieces ---------- */
 const ICONS = {
   home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
-  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19a2 2 0 0 1 2-2h13"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   hand: '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7c-2.5 0-4-1-5.5-3L3 15a1.6 1.6 0 0 1 2.6-1.8L8 15.5"/>',
   leaf: '<path d="M5 19c0-9 5-14 15-15 0 10-5 15-13 15"/><path d="M5 19c3-5 6-8 10-10"/>',
   reset: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>',
-  dots: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
   flame: '<path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-6 1-9z"/>',
-  shield: '<path d="M12 3 4 6v6c0 4.5 3.2 8 8 9 4.8-1 8-4.500 8-9V6z"/>',
   chat: '<path d="M21 12a8 8 0 0 1-11.800 7L4 20l1.200-4.500A8 8 0 1 1 21 12z"/>',
   pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m14 6 4 4"/>',
   trophy: '<path d="M8 4h8v6a4 4 0 0 1-8 0z"/><path d="M8 6H4v1a4 4 0 0 0 4 4M16 6h4v1a4 4 0 0 1-4 4M12 14v4M8 21h8"/>',
@@ -78,7 +67,6 @@ const ICONS = {
   up: '<path d="m6 14 6-6 6 6"/>',
   heart: '<path d="M12 20s-7-4.500-7-10a4 4 0 0 1 7-2.500A4 4 0 0 1 19 10c0 5.500-7 10-7 10z"/>',
   play: '<path d="M7 4v16l13-8z"/>',
-  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.200"/>',
   alert: '<path d="M10.300 3.900 1.800 18a2 2 0 0 0 1.700 3h17a2 2 0 0 0 1.700-3L13.700 3.900a2 2 0 0 0-3.400 0z"/><path d="M12 9v4M12 17h.01"/>',
   loop: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
@@ -88,10 +76,10 @@ const ICONS = {
   wave: '<path d="M2 12c2.500-4 5-4 7.500 0s5 4 7.500 0 3.500-3 5-1"/><path d="M2 18c2.500-4 5-4 7.500 0s5 4 7.500 0 3.500-3 5-1"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>',
   send: '<path d="M4 12 20 4l-6 16-3-7z"/>',
-  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
   spark: '<path d="M10 4 11.800 9.200 17 11l-5.200 1.800L10 18l-1.800-5.200L3 11l5.200-1.800z"/><path d="M18.500 3v4M16.500 5h4M19 16v3M17.500 17.500h3"/>',
-  star: '<path d="m12 3 2.700 5.800 6.300.800-4.600 4.400 1.200 6.300L12 17.200 6.400 20.300l1.200-6.300L3 9.600l6.300-.800z"/>',
 };
+/* For a card that is tapped like a button but isn't one: reachable by keyboard and announced as a button. */
+const TAP = 'role="button" tabindex="0"';
 const icon = (n, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 
 function orbHTML(o, size, cls = '') {
@@ -138,40 +126,45 @@ function barChart(vals, labels, color = '#7b45ee') {
   </svg>`;
 }
 
-function lineChart(vals, max = 5, color = '#43dcf0') {
-  const w = 320, h = 110, n = vals.length;
-  if (n < 2) return '<p class="muted">Check in for a couple of days to see your mood trend.</p>';
-  const pts = vals.map((v, i) => [i / (n - 1) * w, h - 8 - (v - 1) / (max - 1) * (h - 16)]);
-  const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
-  return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Mood trend">
-    <defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".35"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
-    <path d="${d} L ${w} ${h} L 0 ${h} Z" fill="url(#lg)"/>
-    <path d="${d}" fill="none" stroke="${color}" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="${pts[n - 1][0]}" cy="${pts[n - 1][1]}" r="4" fill="${color}"/>
-  </svg>`;
-}
-
 /* ---------- screens ---------- */
 /* Community is hidden until there are people to fill it. To bring it back, add ['community', 'Community', 'users'] here. */
 const TABS = [['home', 'Home', 'home'], ['challenge', 'Challenge', 'target'], ['library', 'Library', 'book'], ['profile', 'Profile', 'user']];
 
+/* This week, Monday to Sunday. A tick is a day that ended clean; a cross is a day with a relapse.
+   Today stays open (a ring) until it is over. */
 function weekRow() {
   const now = new Date(), dow = (now.getDay() + 6) % 7;
   const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow, 12);
-  return `<div class="week">${'MTWTFSS'.split('').map((l, i) => {
-    const t = mon.getTime() + i * DAY, k = dayKey(t), st = dayStatus(t);
-    const cls = k === today() ? 'today' : st === 'future' ? 'future' : '';
-    const done = S.pledges[k], rel = st === 'relapse';
-    return `<div class="wday ${cls} ${done ? 'done' : ''} ${rel ? 'rel' : ''}"><span class="wdot">${rel ? icon('x', 14) : done ? icon('check', 14) : ''}</span><span class="wl">${l}</span></div>`;
-  }).join('')}</div>`;
+  let clean = 0;
+  const days = 'MTWTFSS'.split('').map((l, i) => {
+    const t = mon.getTime() + i * DAY, st = dayStatus(t), isToday = dayKey(t) === today();
+    const ended = st === 'clean' && !isToday;
+    if (ended) clean++;
+    return `<div class="wday ${st} ${isToday ? 'today' : ''}"><span class="wdot">${st === 'relapse' ? icon('x', 14) : ended ? icon('check', 14) : ''}</span><span class="wl">${l}</span></div>`;
+  }).join('');
+  return `<div class="week" role="img" aria-label="This week: ${clean} clean ${clean === 1 ? 'day' : 'days'} so far">${days}</div>`;
 }
 
-const TODO_ITEMS = [['pledge', 'Make today’s pledge', 'pledge'], ['meditate', 'One breathing session', 'meditate'], ['lesson', 'Read a lesson', 'tab-library'], ['journal', 'Write in your journal', 'open-journal'], ['checkin', 'Check in with your mood', '']];
+/* The day's checklist: three things, each of which shows up somewhere else in the app. The pledge and the mood take
+   seconds. The one in between is the next unread lesson, and the journal once the lessons run out.
+   Each item: id saved in S.todos, label, what tapping it does, and for the lesson its id and title. */
+function todoItems() {
+  const third = thirdTask(LESSONS.map(l => l.id), S.lessonsDone, !!todos().lesson);
+  const next = third.next && LESSONS.find(l => l.id === third.next);
+  return [
+    { id: 'pledge', label: 'Make today’s pledge', act: 'pledge' },
+    third.id === 'lesson'
+      ? { id: 'lesson', label: 'Read today’s lesson', act: 'open-lesson', lesson: next ? next.id : '', sub: next ? next.title : '' }
+      : { id: 'journal', label: 'Write a line in your journal', act: 'open-journal' },
+    { id: 'checkin', label: 'How are you feeling?', act: '' },
+  ];
+}
+const MOOD_FACES = ['😣', '😕', '😐', '🙂', '😄'], MOOD_NAMES = ['Very low', 'Low', 'Okay', 'Good', 'Great'];
 
 function homeScreen() {
-  const [big, small] = timerParts(), orb = currentOrb(), td = todos(), stage = currentStage();
-  const doneN = TODO_ITEMS.filter(i => td[i[0]]).length;
-  const mood = S.checkins[today()];
+  const [big, small] = timerParts(elapsed()), orb = currentOrb(), td = todos(), stage = currentStage();
+  const items = todoItems(), doneN = items.filter(i => td[i.id]).length;
+  const pledged = !!S.pledges[today()];
   return `
   <header class="topbar">
     <div class="logo mob-only">QUITP</div>
@@ -180,37 +173,47 @@ function homeScreen() {
   <div class="home-grid"><div class="home-main">
   ${weekRow()}
   <section class="hero">
-    <button class="orb-wrap ringed" data-act="open-orbs" aria-label="Your orb: ${orb.name}">${ringSVG(rewirePct(), 214, 6)}${orbHTML(orb, 178)}</button>
+    <button class="orb-wrap ringed" data-act="open-orbs" aria-label="Your orb: ${orb.name}. See all orbs">${ringSVG(rewirePct(), 214, 6)}${orbHTML(orb, 178)}</button>
     <p class="hero-label">You’ve been free for</p>
     <h1 class="hero-big" data-t="big">${big}</h1>
     <div class="hero-pill" data-t="small">${small}</div>
   </section>
   <div class="actions">
-    <button data-act="pledge"><span>${icon('hand', 22)}</span>Pledge</button>
-    <button data-act="meditate"><span>${icon('leaf', 22)}</span>Meditate</button>
-    <button data-act="more"><span>${icon('dots', 22)}</span>More</button>
+    <button data-act="pledge" class="${pledged ? 'done' : ''}"><span>${icon(pledged ? 'check' : 'hand', 22)}</span>${pledged ? 'Pledged' : 'Pledge'}</button>
+    <button data-act="breathe"><span>${icon('leaf', 22)}</span>Breathe</button>
+    <button data-act="open-journal"><span>${icon('pen', 22)}</span>Journal</button>
   </div>
   <button class="relapse-btn" type="button" data-act="reset">${icon('reset', 16)}I relapsed</button>
   </div><div class="home-side">
 
-  <section class="card challenge" data-act="open-challenge">
+  <section class="card">
+    <div class="row between"><h3>Today’s checklist</h3>${doneN === items.length ? `<span class="all-done sm">${icon('check', 14)}All done</span>` : `<span class="muted sm">${doneN}/${items.length} done</span>`}</div>
+    ${todoList()}
+  </section>
+
+  <section class="card challenge" data-act="open-challenge" ${TAP}>
     <div class="row between"><h3>30-day challenge</h3><b class="accent">${challengeDone() ? 'Complete' : `Day ${challengeDay()} of ${GOAL_DAYS}`}</b></div>
     <div class="bar"><i style="width:${rewirePct()}%"></i></div>
     <div class="row between"><span class="muted sm">${challengeDone() ? '30 days free. You did it.' : `${stage[2]} · free by <b>${fmtDate(quitDate(), { month: 'short', day: 'numeric' })}</b>`}</span>${icon('chev', 16)}</div>
   </section>
 
-  <section class="card">
-    <div class="row between"><h3>Today</h3><span class="muted sm">${doneN}/${TODO_ITEMS.length} done</span></div>
-    ${todoList()}
-  </section>
-
-  <section class="card">
-    <h3>How are you feeling?</h3>
-    <div class="moods">${['😣', '😕', '😐', '🙂', '😄'].map((e, i) => `<button class="${mood === i + 1 ? 'on' : ''}" data-act="mood" data-v="${i + 1}" aria-label="Mood ${i + 1} of 5">${e}</button>`).join('')}</div>
-  </section>
+  ${nextOrbCard()}
 
   </div></div>
   <div class="panic-space"></div>`;
+}
+
+/* Home: the orb being worked toward, how long until it and how far along. Opens the orbs page. Nothing after the last orb. */
+function nextOrbCard() {
+  const next = nextOrb();
+  if (!next) return '';
+  return `<section class="card nextorb" data-act="open-orbs" ${TAP}>
+    ${orbHTML(next, 44, 'still')}
+    <div class="nextorb-tx">
+      <div class="row between"><h3>Next orb: ${next.name}</h3><span class="muted sm" data-t="orbleft" data-days="${next.days}">${timeToGo(next.days * DAY - elapsed())} to go</span></div>
+      <div class="bar thin"><i style="width:${(orbProgress(elapsed(), currentOrb().days, next.days) * 100).toFixed(1)}%"></i></div>
+    </div>
+  </section>`;
 }
 
 /* The four stages of the challenge, with the orbs unlocked along the way. */
@@ -242,22 +245,53 @@ function challengePath() {
   <div class="trail-key"><span><i class="done"></i>Done</span><span><i class="now"></i>Today</span><span><i class="mile"></i>Milestone</span></div>`;
 }
 
-/* The day's checklist. In a sheet, tapping a row closes the sheet first. */
-function todoList(inSheet) {
-  const td = todos();
-  return `<ul class="todo">${TODO_ITEMS.map(([id, label, act]) => `<li class="${td[id] ? 'done' : ''}" ${act && !td[id] ? `data-act="${act}"${inSheet ? ' data-from-sheet="1"' : ''}` : ''}><span class="tick">${td[id] ? icon('check', 14) : ''}</span>${label}${act && !td[id] ? icon('chev', 16) : ''}</li>`).join('')}</ul>`;
+/* Five faces, one tap. `picked` is 1 to 5, or nothing. */
+function moodRow(picked, act = 'mood') {
+  return `<div class="moods">${MOOD_FACES.map((e, i) => `<button type="button" class="${picked === i + 1 ? 'on' : ''}" data-act="${act}" data-v="${i + 1}" aria-label="${MOOD_NAMES[i]}" aria-pressed="${picked === i + 1}">${e}</button>`).join('')}</div>`;
 }
 
-/* Challenge tab: where you are in the 30 days, the path, then the record behind it. */
+/* The day's checklist. A row that isn't done opens the thing that does it. */
+function todoList() {
+  const td = todos();
+  return `<ul class="todo">${todoItems().map(({ id, label, act, lesson, sub }) => {
+    const done = !!td[id], opens = act && !done;
+    const row = `<span class="tick">${done ? icon('check', 14) : ''}</span><span class="todo-tx">${label}${sub && !done ? `<small>${esc(sub)}</small>` : ''}</span>${opens ? icon('chev', 16) : ''}`;
+    if (id === 'checkin') return `<li class="has-moods ${done ? 'done' : ''}"><div class="todo-row">${row}</div>${moodRow(S.checkins[today()])}</li>`;
+    return `<li class="${done ? 'done' : ''}" ${opens ? `data-act="${act}" ${lesson ? `data-id="${lesson}"` : ''} ${TAP}` : ''}>${row}</li>`;
+  }).join('')}</ul>`;
+}
+
+/* The Mood card: the face picked on each day of last week and this week, Monday to Sunday like the calendar beside it.
+   A day with no check-in shows its date instead. Underneath, the face picked most often this week. */
+function moodCard() {
+  const now = new Date(), dow = (now.getDay() + 6) % 7;
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow - 7, 12).getTime();      // Monday of last week
+  const thisWeek = [];
+  let cells = '', any = false;
+  for (let i = 0; i < 14; i++) {
+    const t = start + i * DAY, k = dayKey(t), v = S.checkins[k];
+    const date = new Date(t).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+    if (v) { any = true; if (i >= 7) thisWeek.push(v); }
+    cells += `<i class="${v ? 'face' : k > today() ? 'future' : ''} ${k === today() ? 'today' : ''}" role="img" aria-label="${date}: ${v ? MOOD_NAMES[v - 1] : 'no check-in'}">${v ? MOOD_FACES[v - 1] : new Date(t).getDate()}</i>`;
+  }
+  const top = commonMood(thisWeek);
+  const line = top ? `This week: ${thisWeek.length > 1 ? 'mostly ' : ''}${MOOD_FACES[top - 1]} ${MOOD_NAMES[top - 1].toLowerCase()}`
+    : any ? 'No check-ins yet this week.' : 'Pick a face on Home each day and it shows up here.';
+  return `<section class="card">
+    <div class="row between"><h3>Mood</h3><span class="muted sm">Last 2 weeks</span></div>
+    <div class="cal moodcal"><b>M</b><b>T</b><b>W</b><b>T</b><b>F</b><b>S</b><b>S</b>${cells}</div>
+    <p class="${top ? 'mood-line' : 'muted'}">${line}</p>
+  </section>`;
+}
+
+/* Challenge tab: one big card for the challenge itself (the day you are on beside the 30 stops), then the record behind it. */
 function challengeScreen() {
   const d = streakDays(), done = challengeDone(), stage = currentStage(), next = nextOrb();
   const plural = n => n === 1 ? 'day' : 'days';
   const urgeVals = [], urgeLabels = [];
   for (let i = 13; i >= 0; i--) { const t = Date.now() - i * DAY; urgeVals.push(S.urges[dayKey(t)] || 0); urgeLabels.push(i % 2 ? '' : new Date(t).getDate()); }
-  const moods = [];
-  for (let i = 20; i >= 0; i--) { const v = S.checkins[dayKey(Date.now() - i * DAY)]; if (v) moods.push(v); }
   const trig = {};
-  S.relapses.forEach(r => trig[r.trigger] = (trig[r.trigger] || 0) + 1);
+  S.relapses.forEach(r => { const t = TRIGGER_RENAMED[r.trigger] || r.trigger; trig[t] = (trig[t] || 0) + 1; });
   const trigMax = Math.max(1, ...Object.values(trig));
 
   const now = new Date(), y = now.getFullYear(), m = now.getMonth();
@@ -270,17 +304,17 @@ function challengeScreen() {
   }
 
   const head = done
-    ? `<section class="card ch-head done">
+    ? `<div class="ch-info done">
         ${orbHTML(ORBS.find(o => o.days === GOAL_DAYS) || currentOrb(), 96)}
         <div class="ch-day"><b>You did it.</b></div>
         <p class="muted">${GOAL_DAYS} days free. The challenge is complete, and you’re on day ${d + 1}.</p>
-      </section>`
-    : `<section class="card ch-head">
+      </div>`
+    : `<div class="ch-info">
         <div class="ch-day"><b>Day ${challengeDay()}</b><span>of ${GOAL_DAYS}</span></div>
         <div class="bar"><i style="width:${rewirePct()}%"></i></div>
         <p class="ch-focus">${DAY_NOTES[challengeDay() - 1]}</p>
-        <p class="muted sm">Free by <b>${fmtDate(quitDate(), { month: 'short', day: 'numeric' })}</b>. A relapse sends you back to day 1${S.best > d ? `, but your best run of ${S.best} ${plural(S.best)} stays on record` : ''}.</p>
-      </section>`;
+        <p class="muted sm">Free by <b>${fmtDate(quitDate(), { month: 'short', day: 'numeric' })}</b>. A relapse restarts the count.</p>
+      </div>`;
 
   /* After day 30 the goal moves on to the next orb: 45, 60, 90, 180 days. */
   let after = '';
@@ -296,24 +330,24 @@ function challengeScreen() {
   }
 
   return `
-  <header class="topbar"><h2 class="title">30-day challenge</h2><button class="iconbtn" data-act="open-orbs" aria-label="Achievements">${icon('trophy')}</button></header>
-  <div class="prog-grid"><div class="prog-main">
-  ${head}
+  <header class="topbar"><h2 class="title">30-day challenge</h2><button class="iconbtn" data-act="open-orbs" aria-label="Your orbs">${icon('trophy')}</button></header>
+  <section class="card ch-hero">
+    ${head}
+    <div class="ch-path" role="group" aria-label="Your path: the 30 days, one stop each">${challengePath()}</div>
+  </section>
   ${after}
+  <div class="ch-record">
   <div class="stats three">
     <div class="stat"><b>${cleanDays()}</b><span>Clean days</span></div>
     <div class="stat"><b>${bestDays()}</b><span>Best streak</span></div>
-    <div class="stat"><b>${Object.keys(S.pledges).length}</b><span>Pledges kept</span></div>
+    <div class="stat"><b>${Object.keys(S.pledges).length}</b><span>Pledges made</span></div>
   </div>
-  <section class="card quit challenge" data-act="open-unwrapped">
+  <section class="card quit challenge" data-act="open-unwrapped" ${TAP}>
     <div><div class="quit-date">Your Unwrapped</div><p class="muted sm">${bestDays() >= GOAL_DAYS ? 'What it cost you, and what you’ve taken back.' : `What it cost you. The full story unlocks on day ${GOAL_DAYS}.`}</p></div>
     ${icon('spark', 30)}
   </section>
-  </div><div class="prog-side">
-  <section class="card">
-    <h3>Your path</h3>
-    ${challengePath()}
-  </section>
+  </div>
+  <div class="ch-more">
   <section class="card">
     <div class="row between"><h3>${now.toLocaleDateString(undefined, { month: 'long' })}</h3><span class="legend"><i class="clean"></i>Clean<i class="relapse"></i>Relapse</span></div>
     <div class="cal"><b>M</b><b>T</b><b>W</b><b>T</b><b>F</b><b>S</b><b>S</b>${cal}</div>
@@ -323,8 +357,8 @@ function challengeScreen() {
     ${Object.entries(trig).sort((a, b) => b[1] - a[1]).map(([n, c]) => `<div class="benefit"><div class="row between"><span>${esc(n)}</span><span class="muted sm">${c}×</span></div><div class="bar thin"><i style="width:${c / trigMax * 100}%;background:var(--red)"></i></div></div>`).join('') || '<p class="muted">No relapses logged. If one happens, what set it off shows up here.</p>'}
   </section>
   <section class="card"><div class="row between"><h3>Urges</h3><span class="muted sm">Last 14 days</span></div>${urgeVals.some(Boolean) ? barChart(urgeVals, urgeLabels) : '<p class="muted">No urges logged in the last two weeks.</p>'}</section>
-  <section class="card"><div class="row between"><h3>Mood</h3><span class="muted sm">Last 3 weeks</span></div>${lineChart(moods)}</section>
-  </div></div>`;
+  ${moodCard()}
+  </div>`;
 }
 
 /* Card colour for each breathing exercise (hue in degrees). */
@@ -346,23 +380,19 @@ function libraryScreen() {
     </button>`;
   }).join('')}</div>
   <h4 class="sect">Lessons</h4>
-  <section class="feature" data-act="open-lesson" data-id="${next.id}" style="--h:${next.hue}">
+  <section class="feature" data-act="open-lesson" data-id="${next.id}" style="--h:${next.hue}" ${TAP}>
     <span class="tag">Up next · ${next.min} min</span>
     <h3>${next.title}</h3>
     <span class="feature-go">${icon('play', 16)} Start lesson</span>
   </section>
-  <div class="hscroll lessons">${LESSONS.map(l => `<button class="lesson" data-act="open-lesson" data-id="${l.id}" style="--h:${l.hue}">
-    <span class="lesson-art">${S.lessonsDone.includes(l.id) ? icon('check', 22) : icon('book', 22)}</span>
-    <span class="tag">${l.cat} · ${l.min} min</span><b>${l.title}</b></button>`).join('')}</div>
+  <div class="hscroll lessons">${LESSONS.map(l => {
+    const read = S.lessonsDone.includes(l.id);
+    return `<button class="lesson ${read ? 'read' : ''}" data-act="open-lesson" data-id="${l.id}" style="--h:${l.hue}">
+    <span class="lesson-art">${icon(LESSON_ICONS[l.cat] || 'book', 26)}${read ? `<i class="lesson-read">${icon('check', 13)}</i>` : ''}</span>
+    <span class="tag">${l.cat} · ${read ? 'Read' : l.min + ' min'}</span><b>${l.title}</b></button>`;
+  }).join('')}</div>
   <h4 class="sect">Sounds</h4>
-  <div class="list sounds">${SOUNDS.map(x => `<button class="item ${playing === x.id ? 'playing' : ''}" data-act="sound" data-id="${x.id}"><span class="item-ic cyan">${icon('wave')}</span><span class="item-tx"><b>${x.name}</b><small>${playing === x.id ? 'Playing — tap to stop' : x.sub}</small></span>${icon(playing === x.id ? 'x' : 'play', 18)}</button>`).join('')}</div>
-  </div>
-  <h4 class="sect">Tools</h4>
-  <div class="tiles">
-    <button data-act="open-orbs">${icon('trophy', 24)}<b>Orbs</b><small>${ORBS.filter(o => streakDays() >= o.days).length} of ${ORBS.length}</small></button>
-    <button data-act="open-journal">${icon('pen', 24)}<b>Journal</b><small>${S.journal.length} entries</small></button>
-    <button data-act="open-reasons">${icon('heart', 24)}<b>My why</b><small>Read it back</small></button>
-  </div>`;
+  <div class="list sounds">${SOUNDS.map(x => `<button class="item ${playing === x.id ? 'playing' : ''}" data-act="sound" data-id="${x.id}"><span class="item-ic cyan">${icon('wave')}</span><span class="item-tx"><b>${x.name}</b><small>${playing === x.id ? 'Playing — tap to stop' : x.sub}</small></span>${icon(playing === x.id ? 'x' : 'play', 18)}</button>`).join('')}</div>`;
 }
 
 /* Community data comes from the server; it is not part of S. */
@@ -414,7 +444,7 @@ function communityScreen() {
 }
 
 function postCard(p) {
-  return `<article class="post" data-act="open-post" data-id="${p.id}">
+  return `<article class="post" data-act="open-post" data-id="${p.id}" ${TAP}>
     <div class="post-head"><span class="avatar" style="--h:${avatarHue(p.author)}">${esc(p.author[0].toUpperCase())}</span><span><b>${esc(p.author)}</b><small>${p.author_days} day streak · ${ago(Date.parse(p.created_at))}</small></span><span class="ptag ${esc(p.tag.toLowerCase())}">${esc(p.tag)}</span></div>
     <h3>${esc(p.title)}</h3><p>${esc(p.body)}</p>
     <div class="post-foot"><button class="vote ${p.voted ? 'on' : ''}" data-act="vote" data-id="${p.id}" aria-pressed="${p.voted}">${icon('up', 16)} ${p.votes}</button><span>${icon('chat', 16)} ${p.comments}</span></div>
@@ -423,39 +453,35 @@ function postCard(p) {
 
 function profileScreen() {
   const d = streakDays();
-  const tog = (k, label, sub) => `<label class="item"><span class="item-tx"><b>${label}</b><small>${sub}</small></span><input type="checkbox" class="switch" data-set="${k}" ${S.settings[k] ? 'checked' : ''}></label>`;
+  const row = (act, title, sub) => `<button class="item" data-act="${act}"><span class="item-tx"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${icon('chev', 18)}</button>`;
+  const page = (href, title) => `<a class="item" href="${href}" target="_blank" rel="noopener"><span class="item-tx"><b>${title}</b></span>${icon('chev', 18)}</a>`;
   return `
-  <header class="topbar"><h2 class="title">Profile</h2><button class="iconbtn" data-act="edit-profile" aria-label="Edit profile">${icon('gear')}</button></header>
+  <header class="topbar"><h2 class="title">Profile</h2></header>
   <div class="prof-grid"><div class="prof-main">
   ${memberCard(d)}
-  <div class="stats three">
-    <div class="stat"><b>${d}</b><span>Streak</span></div>
-    <div class="stat"><b>${bestDays()}</b><span>Best</span></div>
-    <div class="stat"><b>${ORBS.filter(o => d >= o.days).length}/${ORBS.length}</b><span>Orbs</span></div>
-  </div>
   <h4 class="sect">My why</h4>
-  <section class="card why" data-act="${S.reasons ? 'open-reasons' : 'edit-profile'}"><p>${S.reasons ? esc(S.reasons) : '<span class="muted">Tap to write down why you’re quitting. You’ll see it in the hard moments.</span>'}</p></section>
+  <section class="card why" data-act="${S.reasons ? 'open-reasons' : 'edit-profile'}" ${TAP}><p>${S.reasons ? esc(S.reasons) : '<span class="muted">Tap to write down why you’re quitting. You’ll see it in the hard moments.</span>'}</p></section>
   </div><div class="prof-side">
   <div class="row between sect-row"><h4 class="sect">Your orbs</h4><button class="link" data-act="open-orbs">See all</button></div>
   <div class="hscroll orbs">${ORBS.map(o => `<button class="orbcell ${d >= o.days ? '' : 'locked'}" data-act="open-orbs">${orbHTML(o, 62, 'still')}<b>${o.name}</b><small>${o.days ? o.days + (o.days === 1 ? ' day' : ' days') : 'Start'}</small></button>`).join('')}</div>
-  <h4 class="sect">Settings</h4>
-  <div class="list">
-    ${tog('reminder', 'Daily pledge reminder', 'A nudge each morning')}
-    ${tog('milestones', 'Milestone alerts', 'When you unlock a new orb')}
-    ${tog('discreet', 'Discreet mode', 'Hide wording on the lock screen')}
-    <button class="item" data-act="edit-profile"><span class="item-tx"><b>Name and reason</b><small>${esc(S.name)}, ${esc(S.age)}</small></span>${icon('chev', 18)}</button>
-  </div>
   <h4 class="sect">Account</h4>
   <div class="list">
-    <button class="item" data-act="edit-username"><span class="item-tx"><b>Username</b><small>${esc(ME ? ME.username : '')} · what other members see</small></span>${icon('chev', 18)}</button>
+    ${row('edit-profile', 'Your details', `${esc(S.name)}, ${esc(S.age)}`)}
+    ${row('edit-username', 'Username', esc(ME ? ME.username : ''))}
     <div class="item"><span class="item-tx"><b>Signed in with Google</b><small>${esc(ME ? ME.email : '')} · only you can see this</small></span></div>
     ${membershipLine()}
-    <button class="item" data-act="replay-onboarding"><span class="item-tx"><b>Retake the quiz</b><small>Update your goals and plan</small></span>${icon('chev', 18)}</button>
-    <button class="item" data-act="sign-out"><span class="item-tx"><b>Sign out</b></span>${icon('chev', 18)}</button>
-    <button class="item danger" data-act="delete-account"><span class="item-tx"><b>Delete my account</b><small>Removes all your data and posts</small></span>${icon('x', 18)}</button>
+    ${row('replay-onboarding', 'Retake the quiz', 'Update your goals and plan')}
+    ${row('sign-out', 'Sign out', '')}
+  </div>
+  <h4 class="sect">About</h4>
+  <div class="list">
+    ${page('/privacy', 'Privacy')}
+    ${page('/terms', 'Terms')}
+    ${CONTACT_EMAIL ? `<a class="item" href="mailto:${esc(CONTACT_EMAIL)}"><span class="item-tx"><b>Contact</b><small>${esc(CONTACT_EMAIL)}</small></span>${icon('chev', 18)}</a>` : ''}
+    <button class="item danger" data-act="delete-account"><span class="item-tx"><b>Delete my account</b><small>Removes your account and everything in it</small></span>${icon('x', 18)}</button>
   </div>
   </div></div>
-  <p class="foot muted sm">QUITP · not medical advice</p>`;
+  <p class="foot muted sm">QUITP is a self-help tool, not medical advice.</p>`;
 }
 
 const SCREENS = { home: homeScreen, challenge: challengeScreen, library: libraryScreen, community: communityScreen, profile: profileScreen };
@@ -471,9 +497,11 @@ function render(keepScroll) {
 function go(t) { tab = t; render(); }
 
 function tick() {
-  const [big, small] = timerParts();
+  const [big, small] = timerParts(elapsed());
   $$('[data-t="big"]').forEach(e => e.textContent = big);
   $$('[data-t="small"]').forEach(e => e.textContent = small);
+  $$('[data-t="orbleft"]').forEach(e => e.textContent = `${timeToGo(e.dataset.days * DAY - elapsed())} to go`);
+  checkMilestone();
 }
 
 function markTodo(id) { todos()[id] = true; save(); }
@@ -522,11 +550,10 @@ document.addEventListener('click', e => {
   if (fn) fn(el, e);
 });
 
-document.addEventListener('change', e => {
-  const k = e.target.dataset && e.target.dataset.set;
-  if (k) { S.settings[k] = e.target.checked; save(); }
+/* Enter or Space on a card that acts as a button (see TAP) does what a tap does. */
+document.addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-act][role="button"]')) { e.preventDefault(); e.target.click(); }
 });
-
 
 function boot() {
   paintStars();

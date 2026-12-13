@@ -9,3 +9,7 @@ const SUPA_KEY = 'sb_publishable_ZR7n2O6VaKJyiReK_gdMdg_oM19v8bo';
    payment has gone through end to end. While false, nobody is asked to pay and nobody is locked out.
    Setting it true turns on the pay-to-enter gate for every signed-in user. */
 const PAYMENTS_LIVE = false;
+
+/* The address people can write to. Shown as Contact in Profile and on the Privacy and Terms pages.
+   Leave empty to show no contact line. */
+const CONTACT_EMAIL = '';

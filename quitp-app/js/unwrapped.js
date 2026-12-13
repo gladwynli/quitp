@@ -128,7 +128,7 @@ function unwrappedScreen() {
         <ul>
           <li><span>Clean days</span><b>${u.clean}</b></li>
           <li><span>Longest streak</span><b>${u.best} ${u.best === 1 ? 'day' : 'days'}</b></li>
-          <li><span>Pledges kept</span><b>${u.pledges}</b></li>
+          <li><span>Pledges made</span><b>${u.pledges}</b></li>
         </ul>
       </div>
       <div class="uw-acts uw-r" style="--i:1">

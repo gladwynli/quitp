@@ -1,15 +1,21 @@
 'use strict';
 /* Overlays and features: pledge, breathing, reset, panic, journal,
-   orbs, lessons, community posts, sounds, profile edits. */
+   orbs and milestones, lessons, community posts, sounds, profile edits. */
 
 /* ---------- overlay plumbing ---------- */
+/* Every overlay is a dialog: focus moves into it when it opens and back to where it was when it closes. */
 function openOverlay(html, cls = 'full', renderFn) {
   const el = document.createElement('div');
   el.className = 'ov ' + cls;
   el.innerHTML = html;
+  el.tabIndex = -1;
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el._back = document.activeElement;
   if (renderFn) el._render = renderFn;
   $('#overlays').append(el);
   requestAnimationFrame(() => el.classList.add('in'));
+  el.focus({ preventScroll: true });
   return el;
 }
 function closeOverlay(el) {
@@ -18,6 +24,7 @@ function closeOverlay(el) {
   el._closing = true;
   if (el._onclose) el._onclose();
   el.classList.remove('in');
+  if (el.contains(document.activeElement) && el._back && el._back.isConnected) el._back.focus({ preventScroll: true });
   setTimeout(() => el.remove(), 260);
 }
 function closeAll() { $$('#overlays > .ov').forEach(closeOverlay); }
@@ -38,7 +45,7 @@ function refreshOverlays() { $$('#overlays > .ov').forEach(el => { if (el._rende
 const topOverlay = () => $('#overlays').lastElementChild;
 
 const pageHead = (title, right = '') => `<header class="page-head"><button class="iconbtn" data-act="close" aria-label="Back">${icon('back')}</button><h2>${title}</h2><span class="page-right">${right}</span></header>`;
-const sheet = inner => `<div class="backdrop" data-act="close"></div><div class="sheet-body" role="dialog" aria-modal="true"><span class="grab"></span>${inner}</div>`;
+const sheet = inner => `<div class="backdrop" data-act="close"></div><div class="sheet-body"><span class="grab"></span>${inner}</div>`;
 
 ACT.close = el => closeOverlay(el.closest('.ov'));
 
@@ -52,6 +59,18 @@ document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   const top = topOverlay();
   if (top && !top.classList.contains('ob') && !top.classList.contains('locked')) closeOverlay(top);
+});
+
+/* Tab stays inside the overlay on top. */
+document.addEventListener('keydown', e => {
+  const top = topOverlay();
+  if (e.key !== 'Tab' || !top) return;
+  const stops = $$('button, [href], input, textarea, select, [tabindex="0"]', top).filter(x => !x.disabled && x.getClientRects().length);
+  const first = stops[0], last = stops[stops.length - 1], at = document.activeElement;
+  if (!stops.length) e.preventDefault();
+  else if (!top.contains(at) || at === top) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+  else if (e.shiftKey && at === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
 });
 
 /* ---------- pledge ---------- */
@@ -119,7 +138,7 @@ function openBreathe(ex) {
   let left = ex.total;
   const clock = setInterval(() => {
     left--; cnt.textContent = fmtClock(Math.max(0, left));
-    if (left <= 0) { markTodo('meditate'); closeOverlay(el); render(true); toast('Session complete. Nicely done.'); }
+    if (left <= 0) { closeOverlay(el); toast('Session complete. Nicely done.'); }
   }, 1000);
   el._onclose = () => { clearInterval(clock); stop(); };
 }
@@ -174,7 +193,6 @@ function breathOrb(canvas, level) {
   raf = requestAnimationFrame(frame);
   return () => cancelAnimationFrame(raf);
 }
-ACT.meditate = () => openBreathe(EXERCISES[0]);
 ACT.breathe = el => openBreathe(EXERCISES.find(x => x.id === el.dataset.id) || EXERCISES[0]);
 
 /* ---------- reset (log a relapse) ---------- */
@@ -185,13 +203,13 @@ ACT.reset = () => {
   openOverlay(sheet(`
     <h2>Log a relapse?</h2>
     <p class="muted">A relapse doesn’t erase the ${streakDays()} ${streakDays() === 1 ? 'day' : 'days'} you just did. Log it honestly and start again from now.</p>
-    <p class="label">What set it off?</p>
-    <div class="chips" id="trigChips">${TRIGGERS.map((t, i) => `<button class="chipbtn ${i ? '' : 'on'}" data-act="pick-chip">${t}</button>`).join('')}</div>
+    <p class="label">What set it off? (optional)</p>
+    <div class="chips" id="trigChips">${TRIGGERS.map(t => `<button type="button" class="chipbtn" data-act="pick-chip" aria-pressed="false">${t}</button>`).join('')}</div>
     <textarea id="resetNote" rows="2" placeholder="Anything you want to remember about it (optional)"></textarea>
     <button class="btn red" data-act="confirm-reset">I relapsed</button>
     <button class="btn ghost" data-act="close">I’m still going</button>`), 'sheet');
 };
-ACT['pick-chip'] = el => { $$('.chipbtn', el.parentElement).forEach(b => b.classList.toggle('on', b === el)); };
+ACT['pick-chip'] = el => { $$('.chipbtn', el.parentElement).forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', b === el); }); };
 
 /* The timer restarts on screen straight away, but nothing is saved or sent until the undo window
    closes (or the page is hidden), so Undo simply puts the old values back. */
@@ -229,17 +247,7 @@ function commitReset() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') commitReset(); });
 window.addEventListener('pagehide', commitReset);
 
-/* ---------- more menu ---------- */
-ACT.more = () => {
-  const items = [
-    ['open-journal', 'pen', 'Journal', `${S.journal.length} entries`],
-    ['open-orbs', 'trophy', 'Achievements', `${ORBS.filter(o => streakDays() >= o.days).length} of ${ORBS.length} orbs`],
-    ['open-challenge', 'target', '30-day challenge', challengeDone() ? 'Complete' : `Day ${challengeDay()} of ${GOAL_DAYS}`],
-    ['open-reasons', 'heart', 'My why', 'The reason you started'],
-    ['reset', 'reset', 'I relapsed', 'Log it and start again from now'],
-  ];
-  openOverlay(sheet(`<h2>More</h2><div class="list flat">${items.map(([a, ic, t, s]) => `<button class="item" data-act="${a}" data-from-sheet="1"><span class="item-ic violet">${icon(ic)}</span><span class="item-tx"><b>${t}</b><small>${s}</small></span>${icon('chev', 18)}</button>`).join('')}</div>`), 'sheet');
-};
+/* ---------- sheets that hand over to something else ---------- */
 /* Items opened from a sheet close the sheet first. */
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-from-sheet]');
@@ -329,7 +337,6 @@ ACT['panic-help'] = () => {
     <h2>Let’s get through the next minute</h2>
     <p class="muted">Pick one. Any of them is better than staying where you are.</p>
     <div class="list flat">
-      <button class="item" data-act="meditate" data-from-sheet="1"><span class="item-ic violet">${icon('leaf')}</span><span class="item-tx"><b>Breathe for 60 seconds</b><small>Slow the body down first</small></span>${icon('chev', 18)}</button>
       <button class="item" data-act="journal-new" data-from-sheet="1"><span class="item-ic cyan">${icon('pen')}</span><span class="item-tx"><b>Write it down</b><small>Name the urge and what set it off</small></span>${icon('chev', 18)}</button>
       <button class="item" data-act="open-reasons" data-from-sheet="1"><span class="item-ic red">${icon('heart')}</span><span class="item-tx"><b>Read my why</b><small>In your own words</small></span>${icon('chev', 18)}</button>
       <button class="item" data-act="urge-passed"><span class="item-ic green">${icon('check')}</span><span class="item-tx"><b>It passed</b><small>Log the win and carry on</small></span>${icon('chev', 18)}</button>
@@ -343,19 +350,18 @@ document.addEventListener('submit', e => {
 });
 
 /* ---------- journal ---------- */
-const MOODS = ['😣', '😕', '😐', '🙂', '😄'];
 function journalPage() {
   return `${pageHead('Journal', `<button class="iconbtn solid" data-act="journal-new" aria-label="New entry">${icon('plus')}</button>`)}
-  <div class="page-body">${S.journal.length ? S.journal.map(j => `<article class="card entry"><div class="row between"><span class="muted sm">${fmtDate(j.at, { weekday: 'short', month: 'short', day: 'numeric' })}</span><span>${MOODS[j.mood - 1] || ''}</span></div><p>${esc(j.text)}</p><button class="link danger" data-act="journal-del" data-id="${j.id}">Delete</button></article>`).join('') : '<p class="empty muted">Nothing here yet. Writing down an urge is one of the fastest ways to shrink it.</p>'}</div>`;
+  <div class="page-body">${S.journal.length ? S.journal.map(j => `<article class="card entry"><div class="row between"><span class="muted sm">${fmtDate(j.at, { weekday: 'short', month: 'short', day: 'numeric' })}</span><span>${MOOD_FACES[j.mood - 1] || ''}</span></div><p>${esc(j.text)}</p><button class="link danger" data-act="journal-del" data-id="${j.id}">Delete</button></article>`).join('') : '<p class="empty muted">Nothing here yet. Writing down an urge is one of the fastest ways to shrink it.</p>'}</div>`;
 }
 ACT['open-journal'] = () => openPage(journalPage);
 ACT['journal-new'] = () => {
   openOverlay(sheet(`<h2>New entry</h2>
-    <div class="moods" id="jMood">${MOODS.map((e, i) => `<button class="${i === 2 ? 'on' : ''}" data-act="pick-mood" data-v="${i + 1}" aria-label="Mood ${i + 1} of 5">${e}</button>`).join('')}</div>
+    <div id="jMood">${moodRow(3, 'pick-mood')}</div>
     <textarea id="jText" rows="5" maxlength="1000" placeholder="What happened today? What helped?"></textarea>
     <button class="btn violet" data-act="journal-save">Save entry</button>`), 'sheet');
 };
-ACT['pick-mood'] = el => $$('button', el.parentElement).forEach(b => b.classList.toggle('on', b === el));
+ACT['pick-mood'] = el => $$('button', el.parentElement).forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', b === el); });
 ACT['journal-save'] = el => {
   const ov = el.closest('.ov'), text = $('#jText', ov).value.trim();
   if (!text) return toast('Write a line or two first');
@@ -364,10 +370,10 @@ ACT['journal-save'] = el => {
 };
 ACT['journal-del'] = el => { S.journal = S.journal.filter(j => j.id !== el.dataset.id); save(); refreshOverlays(); render(true); };
 
-/* ---------- orbs / achievements ---------- */
+/* ---------- orbs ---------- */
 function orbsPage() {
   const d = streakDays(), cur = currentOrb(), nx = nextOrb();
-  return `${pageHead('Achievements')}
+  return `${pageHead('Orbs')}
   <div class="page-body">
     <section class="orb-hero">${orbHTML(cur, 150)}<h2 class="display">${cur.name}</h2>
       <p class="muted">${nx ? `${nx.days - d} more ${nx.days - d === 1 ? 'day' : 'days'} to reach ${nx.name}` : 'You hold every orb.'}</p>
@@ -377,6 +383,33 @@ function orbsPage() {
   </div>`;
 }
 ACT['open-orbs'] = () => openPage(orbsPage);
+
+/* ---------- milestones: a moment when a new orb is reached ---------- */
+/* Called every second by tick(). Does nothing while another screen is on top or a relapse can still be undone. */
+function checkMilestone() {
+  if (!ME || !S.onboarded || pendingReset || $('#overlays').childElementCount) return;
+  const r = nextCelebration(ORBS, streakDays(), S.seenOrb);
+  if (r.seen === S.seenOrb) return;
+  S.seenOrb = r.seen; save();
+  if (r.orb) { render(true); celebrate(r.orb); }       // redraw first, so the screen behind shows the new orb
+}
+
+function celebrate(orb) {
+  const whole = orb.days === GOAL_DAYS, nx = ORBS.find(o => o.days > orb.days);
+  const days = `${orb.days} ${orb.days === 1 ? 'day' : 'days'}`;
+  openOverlay(`
+    <div class="center-col">
+      <div class="cele-orb">${orbHTML(orb, 190)}</div>
+      <p class="cele-tag">${whole ? 'Challenge complete' : 'New orb'}</p>
+      <h2 class="display xl">${whole ? `${GOAL_DAYS} days.` : orb.name}</h2>
+      <p class="lead">${whole ? `You did it. ${orb.name} is yours.` : `You reached ${days}. ${orb.name} is yours.`}</p>
+      ${nx ? `<p class="muted">Next is ${nx.name}, at ${nx.days} days.</p>` : ''}
+    </div>
+    <div class="cele-acts">
+      ${whole ? `<button class="btn white" data-act="open-unwrapped" data-from-sheet="1">See your Unwrapped</button><button class="btn ghost" data-act="close">Keep going</button>`
+        : `<button class="btn white" data-act="close">Keep going</button>`}
+    </div>`, 'full cele').style.cssText = `--c1:${orb.c[0]};--c2:${orb.c[1]};--c3:${orb.c[2]}`;
+}
 
 /* ---------- 30-day challenge: lives in its own tab (challengeScreen in app.js) ---------- */
 ACT['open-challenge'] = () => go('challenge');
@@ -406,7 +439,7 @@ ACT['open-lesson'] = el => {
     const done = S.lessonsDone.includes(l.id);
     return `${pageHead('Lesson')}
     <div class="page-body reader">
-      <div class="reader-art" style="--h:${l.hue}">${icon('book', 40)}</div>
+      <div class="reader-art" style="--h:${l.hue}">${icon(LESSON_ICONS[l.cat] || 'book', 40)}</div>
       <span class="tag">${l.cat} · ${l.min} min read</span>
       <h1>${l.title}</h1>
       ${l.body.map(p => `<p>${p}</p>`).join('')}

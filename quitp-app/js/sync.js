@@ -4,7 +4,7 @@
 
 /* Keys stored in user_state.data. startAt is not here: the server owns it (profiles.streak_start). */
 const PRIVATE_KEYS = ['name', 'age', 'score', 'reasons', 'firstDay', 'best', 'relapses', 'pledges', 'checkins',
-  'urges', 'todos', 'journal', 'goals', 'symptoms', 'lessonsDone', 'blocker', 'settings', 'plan', 'onboarded', 'habit'];
+  'urges', 'todos', 'journal', 'goals', 'symptoms', 'lessonsDone', 'plan', 'onboarded', 'habit', 'source', 'seenOrb'];
 
 function blankState() {
   const now = Date.now();
@@ -14,10 +14,10 @@ function blankState() {
     startAt: now, firstDay: now, best: 0, relapses: [],
     pledges: {}, checkins: {}, urges: {}, todos: {},
     journal: [], goals: [], symptoms: [], lessonsDone: [],
-    blocker: { on: false, cats: { adult: true, dating: false, social: false, gambling: false }, custom: [], blocked: 0 },
-    settings: { reminder: true, milestones: true, discreet: false },
     plan: 'year',
     habit: null,          // { perWeek, minutes } from the quiz: how much they watched before joining
+    source: null,         // their answer to "Where did you hear about us?"
+    seenOrb: null,        // day count of the last orb they were shown a celebration for (see nextCelebration)
   };
 }
 

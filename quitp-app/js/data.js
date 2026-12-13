@@ -47,7 +47,7 @@ const DAY_NOTES = [
   'Thirty days. You did it.',
 ];
 
-/* Achievements: one orb per milestone. */
+/* Orbs: one per milestone. */
 const ORBS = [
   { id: 'seed',    name: 'Seed',    days: 0,   c: ['#b9f5c4', '#2fbf71', '#0b5f43'] },
   { id: 'spark',   name: 'Spark',   days: 1,   c: ['#ffe9a8', '#f5a524', '#b2470c'] },
@@ -64,7 +64,8 @@ const ORBS = [
 ];
 
 /* Onboarding quiz. w = weight toward the score (0–1); questions without w are not scored.
-   habit + vals: the answer is also saved as S.habit[habit] (sessions a week, minutes a session) for Unwrapped. */
+   habit + vals: the answer is also saved as S.habit[habit] (sessions a week, minutes a session) for Unwrapped.
+   source: the answer's text is saved as S.source. */
 const QUIZ = [
   { q: 'How often do you typically watch porn?', habit: 'perWeek', vals: [10, 7, 3, .5], a: [['More than once a day', 1], ['About once a day', .8], ['A few times a week', .5], ['Less than once a week', .2]] },
   { q: 'How long is a typical session?', habit: 'minutes', vals: [10, 30, 60, 120], a: [['About 10 minutes'], ['About 30 minutes'], ['About an hour'], ['Two hours or more']] },
@@ -76,9 +77,8 @@ const QUIZ = [
   { q: 'Have you ever spent money on explicit content?', a: [['Yes', 1], ['No', 0]] },
   { q: 'Does it get in the way of sleep, work or study?', a: [['Often', 1], ['Sometimes', .5], ['Rarely or never', 0]] },
   { q: 'How do you usually feel afterwards?', a: [['Guilty or flat', 1], ['Indifferent', .4], ['Fine', 0]] },
-  { q: 'Where did you hear about us?', a: [['TikTok'], ['Instagram'], ['YouTube'], ['A friend'], ['Search'], ['Somewhere else']] },
+  { q: 'Where did you hear about us?', source: true, a: [['TikTok'], ['Instagram'], ['YouTube'], ['A friend'], ['Search'], ['Somewhere else']] },
 ];
-const AVG_SCORE = 40;
 
 const SYMPTOMS = {
   Mental: ['Feeling unmotivated', 'Trouble concentrating', 'Brain fog', 'General anxiety', 'Low mood'],
@@ -94,8 +94,6 @@ const GOALS = [
 
 const EDU = [
   { t: 'It works like a habit loop', b: 'Cue, craving, click, relief. Each lap makes the next one easier to start, which is why “just stop” rarely lasts.', icon: 'loop' },
-  { t: 'Novelty keeps you scrolling', b: 'Endless new content pulls harder than anything in ordinary life. The more you chase it, the flatter everyday things can feel.', icon: 'bolt' },
-  { t: 'It costs more than time', b: 'Late nights, lost focus and the quiet distance it puts between you and the people around you all add up.', icon: 'heart' },
   { t: 'Shame keeps the loop going', b: 'Feeling bad about a slip is one of the most common reasons for the next one. Being kind to yourself is part of the method.', icon: 'cloud' },
   { t: 'Habits can be unlearned', b: 'With time away, urges usually come less often and pass faster. Every clean day is practice at being someone who doesn’t need it.', icon: 'sprout' },
 ];
@@ -103,7 +101,6 @@ const EDU = [
 const BENEFITS = [
   { t: 'A streak you can see', b: 'A live timer, a weekly check row and an orb that grows with you make progress hard to ignore.', icon: 'flame' },
   { t: 'A button for the worst minute', b: 'When an urge peaks, the Panic Button interrupts it and walks you through the next sixty seconds.', icon: 'alert' },
-  { t: 'People on the same road', b: 'Read wins, post your own and climb the leaderboard alongside others who are quitting too.', icon: 'users' },
 ];
 
 /* Lessons. Each one is built on published research, named under `src`; the figures in the text are
@@ -188,6 +185,8 @@ const LESSONS = [
     todo: 'Write the one sentence you’d say. Then decide who hears it.',
     src: ['Slepian, Chun and Mason, Journal of Personality and Social Psychology, 2017', 'Fernandez, Kuss and Griffiths, Archives of Sexual Behavior, 2021'] },
 ];
+/* The picture on a lesson card, by topic. */
+const LESSON_ICONS = { Basics: 'bolt', Triggers: 'target', Mindset: 'cloud', Body: 'leaf', Connection: 'users' };
 LESSONS.forEach(l => { l.min = Math.max(1, Math.ceil([...l.body, l.todo].join(' ').split(/\s+/).length / 220)); });   // about 220 words a minute, rounded up
 
 /* Shown one at a time, in red, over the camera on the Panic screen. Keep each under about 30 characters (two rows at most).
@@ -227,16 +226,10 @@ const SOUNDS = [
   { id: 'deep', name: 'Deep hum', sub: 'Low brown noise' },
 ];
 
-const TRIGGERS = ['Boredom', 'Stress', 'Loneliness', 'Late night', 'Social media', 'Tiredness', 'Something else'];
-
-const REMINDERS = [
-  'This urge will pass whether you act on it or not.',
-  'Ten minutes from now this will feel smaller.',
-  'You will not feel better afterwards. You know this.',
-  'Stand up. Leave the room. Put the phone down.',
-  'Your streak took real effort. Protect it.',
-  'Breathe out slowly. Longer than you breathe in.',
-];
+// How you felt first, then where you were. Names that were already here are unchanged so past relapses still tally.
+const TRIGGERS = ['Boredom', 'Stress', 'Loneliness', 'Feeling low', 'Tiredness', 'Late night', 'Home alone', 'Something I saw', 'Procrastinating', 'Something else'];
+// A chip that was renamed: relapses saved under the old name count under the new one.
+const TRIGGER_RENAMED = { 'Social media': 'Something I saw' };
 
 function mulberry32(a) {
   return function () {

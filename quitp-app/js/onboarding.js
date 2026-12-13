@@ -1,6 +1,7 @@
 'use strict';
-/* Onboarding: welcome → quiz → analysis → symptoms → education → goals →
-   commitment signature → plan → paywall (paid with Stripe after sign-in; see billing.js). */
+/* Onboarding: welcome → quiz → about you → score → symptoms → how it works → what you get → goals →
+   commitment signature → plan. Sign-in comes next (see auth.js). Once payments are switched on, a paywall
+   step follows the plan and is paid with Stripe after sign-in (see billing.js). */
 
 let OB = null;
 
@@ -12,19 +13,23 @@ function startOnboarding() {
   obRender();
 }
 
+/* The score from the answers given this time (see quizScore in logic.js), else the one already saved.
+   Null when the quiz was skipped and nothing is saved. */
 function obScore() {
-  const scored = OB.answers.map((ai, qi) => (QUIZ[qi].a[ai] || [])[1]).filter(w => typeof w === 'number');
-  if (!scored.length) return S.score;
-  return Math.round(28 + scored.reduce((a, b) => a + b, 0) / scored.length * 64);
+  const sc = quizScore(OB.answers.map((ai, qi) => (QUIZ[qi].a[ai] || [])[1]).filter(w => typeof w === 'number'));
+  return sc == null ? S.score : sc;
 }
 
 const obBtn = (label, cls = 'violet', act = 'ob-next') => `<button class="btn ${cls}" data-act="${act}">${label}</button>`;
 
+/* Steps are found by id, so adding or removing one never shifts the others. */
+const stepAt = id => OB_STEPS.findIndex(st => st.id === id);
+const step = (id, html) => ({ id, html });
+
 /* Phases shown in the desktop side stepper: [label, first step index]. */
 function obPhases() {
-  const edu = QUIZ_END + 4, n = OB_STEPS.length;
-  return [['Welcome', 0], ['The quiz', QUIZ_START], ['Your results', QUIZ_END + 1], ['How it works', edu],
-    ['Your toolkit', edu + EDU.length], ['Your commitment', n - 4], ['Your plan', n - 2]];
+  return [['Welcome', 'welcome'], ['The quiz', 'quiz'], ['Your results', 'calc'], ['How it works', 'edu'],
+    ['Your toolkit', 'benefit'], ['Your commitment', 'goals'], ['Your plan', 'plan']].map(([n, id]) => [n, stepAt(id)]);
 }
 
 function obSide() {
@@ -57,130 +62,101 @@ function obShell(inner, { bar = null, skip = false, cls = '', foot = '' } = {}) 
   </div>`;
 }
 
-const QUIZ_START = 2, QUIZ_END = QUIZ_START + QUIZ.length;       // steps [2, 12)
+const HABIT_QUESTIONS = QUIZ.filter(q => !q.source).length;
+const SCORE_LINES = {
+  light: 'Your answers point to a light pull. A habit is easiest to stop before it grows.',
+  moderate: 'Your answers point to a moderate pull: a real habit, though not one that runs your days.',
+  strong: 'Your answers point to a strong pull. That’s common, and it’s what this plan is for.',
+};
 
 const OB_STEPS = [
-  /* 0 welcome */
-  () => obShell(`<div class="center-col grow ob-split">
+  step('welcome', () => obShell(`<div class="center-col grow ob-split">
       <div class="ob-art">${orbHTML(ORBS[4], 170)}</div>
       <div class="ob-copy">
         <h1 class="display xl">Welcome.</h1>
-        <p class="lead">Let’s start by finding out how much of a hold porn has on you.</p>
+        <p class="lead">QUITP is a private 30-day plan to quit porn: a streak you can watch grow, a button for the worst minute, and short lessons on what’s going on in your head.</p>
+        <p class="muted">It starts with a short quiz about your habit.</p>
       </div>
-    </div>`, { foot: obBtn('Start the quiz') + (ME ? '' : `<button class="link" data-act="have-account">I already have an account</button>`) }),
+    </div>`, { foot: obBtn('Start the quiz') + (ME ? '' : `<button class="link" data-act="have-account">I already have an account</button>`) })),
 
-  /* 1 card */
-  () => obShell(`<div class="center-col grow ob-split">
-      <div class="ob-copy">
-        <h1 class="display">Let’s go.</h1>
-        <p class="lead">This is your card. Your streak lives on it from today.</p>
-      </div>
-      <div class="ob-art"><div class="tilt">${memberCard(0)}</div></div>
-    </div>`, { foot: obBtn('Next') }),
-
-  /* 2–11 quiz */
-  ...QUIZ.map((q, qi) => () => obShell(`
-      <p class="q-num">Question ${qi + 1} of ${QUIZ.length}</p>
+  ...QUIZ.map((q, qi) => step('quiz', () => obShell(`
+      <p class="q-num">${q.source ? 'One last thing' : `Question ${qi + 1} of ${HABIT_QUESTIONS}`}</p>
       <h2 class="q-title">${q.q}</h2>
       <div class="q-opts">${q.a.map((a, ai) => `<button class="q-opt ${OB.answers[qi] === ai ? 'on' : ''}" data-act="ob-answer" data-q="${qi}" data-a="${ai}"><span>${ai + 1}</span>${a[0]}</button>`).join('')}</div>
       <p class="muted sm kbd-hint desk-only">Tip: press <kbd>1</kbd>–<kbd>${q.a.length}</kbd> to answer</p>`,
-    { bar: (qi + 1) / QUIZ.length * 100, skip: 'ob-skip-quiz', cls: 'quiz' })),
+    { bar: (qi + 1) / QUIZ.length * 100, skip: 'ob-skip-quiz', cls: 'quiz' }))),
 
-  /* 12 name + age */
-  () => obShell(`
+  step('about', () => obShell(`
       <h2 class="q-title">Finally, a little about you</h2>
       <div class="fields">
         <div class="field"><label class="label" for="obName">Name</label><input id="obName" maxlength="24" value="${esc(OB.name)}" autocomplete="off"></div>
-        <div class="field"><label class="label" for="obAge">Age</label><input id="obAge" type="number" min="18" max="99" value="${esc(OB.age || '')}"></div>
-        ${ME && ME.startSet ? '' : `<div class="field"><label class="label" for="obClean">Days already clean</label><input id="obClean" type="number" min="0" max="365" value="${esc(OB.cleanDays)}"></div>`}
+        <div class="field"><label class="label" for="obAge">Age</label><input id="obAge" type="number" inputmode="numeric" min="18" max="99" value="${esc(OB.age || '')}"></div>
+        ${ME && ME.startSet ? '' : `<div class="field"><label class="label" for="obClean">Days already clean</label><input id="obClean" type="number" inputmode="numeric" min="0" max="365" value="${esc(OB.cleanDays)}"></div>`}
       </div>
-      <p class="muted sm">QUITP is for adults 18 and over. Put 0 if you’re starting today.</p>`,
-    { cls: 'quiz form', foot: obBtn('See my results', 'violet', 'ob-save-name') }),
+      <p class="muted sm">QUITP is for adults 18 and over.${ME && ME.startSet ? '' : ' Put 0 if you’re starting today.'}</p>`,
+    { cls: 'quiz form', foot: obBtn(obScore() == null ? 'Continue' : 'See my result', 'violet', 'ob-save-name') })),
 
-  /* 13 calculating */
-  () => obShell(`<div class="center-col grow">
+  step('calc', () => obShell(`<div class="center-col grow">
       <div class="calc-ring">${ringSVG(0, 180, 12)}<b id="calcPct">0%</b></div>
       <h2 class="display">Calculating</h2>
-      <p class="muted" id="calcMsg">Reading your answers</p>
-    </div>`),
+      <p class="muted" id="calcMsg">Adding up your answers</p>
+    </div>`)),
 
-  /* 14 result */
-  () => {
-    const sc = obScore(), diff = Math.round((sc - AVG_SCORE) / AVG_SCORE * 100);
+  step('result', () => {
+    const sc = obScore(), band = scoreBand(sc);
     return obShell(`<div class="center-col ob-split res">
       <div class="ob-copy">
-        <h1 class="display">Analysis complete ${icon('check', 26)}</h1>
-        <p class="lead">Here’s what your answers point to.</p>
-        <p class="result-line">Your answers suggest a <b class="redtx">${diff > 0 ? 'stronger' : 'weaker'} pull than average</b></p>
+        <h1 class="display">Your result</h1>
+        <p class="lead">${SCORE_LINES[band.id]}</p>
       </div>
       <div class="ob-art panel">
-        <div class="bars2">
-          <div><i class="red" style="height:${sc}%"><b>${sc}%</b></i><span>Your score</span></div>
-          <div><i class="green" style="height:${AVG_SCORE}%"><b>${AVG_SCORE}%</b></i><span>Average</span></div>
+        <div class="score b-${band.id}">
+          <div class="score-num"><b>${sc}</b><span>out of 100</span></div>
+          <div class="score-scale" role="img" aria-label="Your score is ${sc} out of 100, in the ${band.name.toLowerCase()} band">
+            <div class="score-track">${SCORE_BANDS.map(b => `<i class="${b.id === band.id ? 'on' : ''}"></i>`).join('')}<span class="score-pin" style="left:${Math.min(98, Math.max(2, sc))}%"></span></div>
+            <div class="score-names">${SCORE_BANDS.map(b => `<span class="${b.id === band.id ? 'on' : ''}">${b.name}</span>`).join('')}</div>
+          </div>
         </div>
       </div>
       <div class="ob-copy two">
-        <p class="result-line"><b class="redtx">${Math.abs(diff)}%</b> ${diff >= 0 ? 'higher' : 'lower'} than the average score</p>
-        <p class="muted sm">A self-reflection quiz for this prototype, not a medical diagnosis.</p>
+        <p class="muted sm">The score adds up your answers about how often you watch, how that has changed and how hard it has been to stop. It’s a self-reflection quiz, not a medical diagnosis.</p>
       </div>
     </div>`, { foot: obBtn('Check my symptoms') });
-  },
+  }),
 
-  /* 15 symptoms */
-  () => obShell(`
+  step('symptoms', () => obShell(`
       <h2 class="q-title">Symptoms</h2>
       <p class="muted">Heavy use can sit behind a lot of everyday problems. Tick anything you recognise.</p>
-      <div class="sym-cols">${Object.entries(SYMPTOMS).map(([g, list]) => `<section class="sym-group"><h4 class="sect">${g}</h4>${list.map(s => `<button class="check-opt ${OB.symptoms.has(s) ? 'on' : ''}" data-act="ob-symptom" data-v="${esc(s)}"><span class="tick">${icon('check', 14)}</span>${s}</button>`).join('')}</section>`).join('')}</div>`,
-    { cls: 'quiz', foot: obBtn('Start my reset', 'red') }),
+      <div class="sym-cols">${Object.entries(SYMPTOMS).map(([g, list]) => `<section class="sym-group"><h4 class="sect">${g}</h4>${list.map(sym => `<button class="check-opt ${OB.symptoms.has(sym) ? 'on' : ''}" data-act="ob-symptom" data-v="${esc(sym)}" aria-pressed="${OB.symptoms.has(sym)}"><span class="tick">${icon('check', 14)}</span>${sym}</button>`).join('')}</section>`).join('')}</div>`,
+    { cls: 'quiz', foot: obBtn('Start my reset', 'red') })),
 
-  /* 16–20 education */
-  ...EDU.map((s, i) => () => obShell(`<div class="center-col grow ob-split">
-      <div class="ob-art"><span class="edu-ic">${icon(s.icon, 64)}</span></div>
+  /* how it works */
+  ...EDU.map((sl, i) => step('edu', () => obShell(`<div class="center-col grow ob-split">
+      <div class="ob-art"><span class="edu-ic">${icon(sl.icon, 64)}</span></div>
       <div class="ob-copy">
-        <h1 class="display">${s.t}</h1>
-        <p class="lead">${s.b}</p>
+        <h1 class="display">${sl.t}</h1>
+        <p class="lead">${sl.b}</p>
         <div class="pips">${EDU.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>
       </div>
-    </div>`, { cls: i === EDU.length - 1 ? 'edu hope' : 'edu', foot: obBtn('Next', 'white') })),
+    </div>`, { cls: i === EDU.length - 1 ? 'edu hope' : 'edu', foot: obBtn('Next', 'white') }))),
 
-  /* 21–23 what you get */
-  ...BENEFITS.map((s, i) => () => obShell(`<div class="center-col grow ob-split">
-      <div class="ob-art"><span class="edu-ic violet">${icon(s.icon, 64)}</span></div>
+  /* what you get */
+  ...BENEFITS.map((sl, i) => step('benefit', () => obShell(`<div class="center-col grow ob-split">
+      <div class="ob-art"><span class="edu-ic violet">${icon(sl.icon, 64)}</span></div>
       <div class="ob-copy">
-        <h1 class="display">${s.t}</h1>
-        <p class="lead">${s.b}</p>
+        <h1 class="display">${sl.t}</h1>
+        <p class="lead">${sl.b}</p>
         <div class="pips">${BENEFITS.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>
       </div>
-    </div>`, { foot: obBtn('Next') })),
+    </div>`, { foot: obBtn('Next') }))),
 
-  /* 25 path chart */
-  () => obShell(`<div class="center-col ob-split">
-      <div class="ob-copy">
-        <h1 class="display">Your path out</h1>
-        <p class="lead">Willpower alone tends to spike and crash. A daily system climbs.</p>
-      </div>
-      <div class="ob-art panel">
-      <svg class="pathchart" viewBox="0 0 320 200" role="img" aria-label="Illustration: steady progress with a system versus ups and downs with willpower alone">
-        <path d="M10 180 H310" stroke="rgba(255,255,255,.15)"/>
-        <path d="M10 170 C60 120 80 175 120 150 S170 178 200 140 S260 176 310 160" fill="none" stroke="#e8412f" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 8"/>
-        <path d="M10 170 C90 165 150 120 200 80 S280 30 310 22" fill="none" stroke="#3ddc97" stroke-width="4" stroke-linecap="round"/>
-        <circle cx="310" cy="22" r="6" fill="#3ddc97"/>
-        <text x="300" y="50" text-anchor="end" fill="#3ddc97">With a system</text>
-        <text x="300" y="190" text-anchor="end" fill="#e8412f">Willpower alone</text>
-      </svg>
-      <p class="muted sm">Illustration only.</p>
-      </div>
-    </div>`, { foot: obBtn('Next') }),
-
-  /* 26 goals */
-  () => obShell(`
+  step('goals', () => obShell(`
       <h2 class="q-title">Choose your goals</h2>
       <p class="muted">What do you want back? Pick as many as you like.</p>
-      <div class="opt-grid">${GOALS.map(([g, col], i) => `<button class="check-opt goal ${OB.goals.has(i) ? 'on' : ''}" data-act="ob-goal" data-v="${i}" style="--gc:${col}"><span class="tick">${icon('check', 14)}</span>${g}</button>`).join('')}</div>`,
-    { cls: 'quiz', foot: obBtn('Track these goals') }),
+      <div class="opt-grid">${GOALS.map(([g, col], i) => `<button class="check-opt goal ${OB.goals.has(i) ? 'on' : ''}" data-act="ob-goal" data-v="${i}" style="--gc:${col}" aria-pressed="${OB.goals.has(i)}"><span class="tick">${icon('check', 14)}</span>${g}</button>`).join('')}</div>`,
+    { cls: 'quiz', foot: obBtn('Track these goals') })),
 
-  /* 27 signature */
-  () => obShell(`<div class="ob-split">
+  step('sign', () => obShell(`<div class="ob-split">
       <div class="ob-copy">
         <h1 class="display">Sign your commitment</h1>
         <p class="lead">Promise yourself that from today you’re done.</p>
@@ -190,28 +166,26 @@ const OB_STEPS = [
         <div class="row between"><span class="muted sm">Draw with your finger or mouse</span><button class="link" data-act="ob-sig-clear">Clear</button></div>
       </div>
     </div>`,
-    { foot: obBtn('Finish', 'violet', 'ob-sign') }),
+    { foot: obBtn('Sign and continue', 'violet', 'ob-sign') })),
 
-  /* 28 plan */
-  () => {
-    const date = new Date(Date.now() + GOAL_DAYS * DAY);
+  step('plan', () => {
+    /* Someone who is signed in already has a start date; a new account starts today, less any days they say they've done. */
+    const left = ME ? Math.max(0, quitDate() - Date.now()) : Math.max(0, GOAL_DAYS - OB.cleanDays) * DAY;
     const goals = [...OB.goals].map(i => GOALS[i]).filter(Boolean);
     return obShell(`<div class="center-col ob-split">
       <div class="ob-copy">
-      <span class="badge-ic green">${icon('check', 34)}</span>
-      <h1 class="display">${esc(OB.name)}, your 30-day plan is ready.</h1>
-      <p class="lead">You could be free by</p>
-      <div class="plan-date">${fmtDate(date)}</div>
+      <h1 class="display">${OB.name ? esc(OB.name) + ', your' : 'Your'} 30-day plan is ready.</h1>
+      ${left ? `<p class="lead">You could be free by</p><div class="plan-date">${fmtDate(Date.now() + left)}</div>` : '<p class="lead">You’re already past 30 days. This keeps it going.</p>'}
       <div class="chips center">${(goals.length ? goals : GOALS.slice(0, 3)).map(([g, col]) => `<span class="pillchip" style="--gc:${col}">${g}</span>`).join('')}</div>
       </div>
       <div class="ob-art stretch"><div class="list plan-list">
-        ${[['target', 'The 30-day challenge, one stage at a time'], ['hand', 'Pledge every morning'], ['alert', 'Panic Button for the hard minutes'], ['leaf', 'One breathing session a day']].map(([ic, t]) => `<div class="item"><span class="item-ic violet">${icon(ic)}</span><span class="item-tx"><b>${t}</b></span></div>`).join('')}
+        ${[['target', 'The 30-day challenge, one stage at a time'], ['hand', 'A pledge every morning'], ['alert', 'The Panic Button for the hard minutes'], ['leaf', 'One breathing session a day']].map(([ic, t]) => `<div class="item"><span class="item-ic violet">${icon(ic)}</span><span class="item-tx"><b>${t}</b></span></div>`).join('')}
       </div></div>
-    </div>`, { foot: obBtn('Become a member') });
-  },
+    </div>`, { foot: PAYMENTS_LIVE ? obBtn('Become a member') : obBtn(ME ? 'Save my plan' : 'Start my 30 days', 'violet', 'ob-finish') });
+  }),
 
-  /* 29 paywall: the plan picked here is paid for with Stripe once they have signed in */
-  () => obShell(`<div class="ob-split">
+  /* The paywall: only once payments are switched on (config.js). The plan picked here is paid for with Stripe after sign-in. */
+  ...(PAYMENTS_LIVE ? [step('pay', () => obShell(`<div class="ob-split">
       <div class="ob-art"><div class="tilt small">${memberCard(0)}</div></div>
       <div class="ob-copy">
       <h1 class="display center">Become a member</h1>
@@ -219,32 +193,32 @@ const OB_STEPS = [
       ${plansHTML(OB.plan, 'ob-plan')}
       </div>
     </div>`,
-    { cls: 'pay', foot: obBtn('Continue', 'violet', 'ob-finish') + `<p class="muted sm center">${PAYMENTS_LIVE ? 'Next you’ll sign in, then pay securely with Stripe.' : 'Payments aren’t switched on yet. Nothing is charged.'}</p>` }),
+    { cls: 'pay', foot: obBtn('Continue', 'violet', 'ob-finish') + '<p class="muted sm center">Next you’ll sign in, then pay securely with Stripe.</p>' }))] : []),
 ];
-
-const STEP = { calc: QUIZ_END + 1, sig: OB_STEPS.length - 3 };
 
 function obRender() {
   OB.timers.forEach(clearTimeout); OB.timers = []; OB.busy = false;
-  OB.el.innerHTML = OB_STEPS[OB.i]();
+  const st = OB_STEPS[OB.i];
+  OB.el.innerHTML = st.html();
   const body = $('.ob-body', OB.el); if (body) body.scrollTop = 0;
-  if (OB.i === STEP.calc) runCalc();
-  if (OB.i === STEP.sig) initSig();
+  if (st.id === 'calc') runCalc();
+  if (st.id === 'sign') initSig();
 }
 
+/* A short pause while the ring fills, then the result. */
 function runCalc() {
-  const msgs = ['Reading your answers', 'Comparing patterns', 'Mapping your triggers', 'Building your results'];
+  const msgs = ['Adding up your answers', 'Working out your score'];
   const ring = $('.calc-ring circle:nth-of-type(2)', OB.el), pct = $('#calcPct', OB.el), msg = $('#calcMsg', OB.el);
   const c = +ring.getAttribute('stroke-dasharray');
   let p = 0;
-  const step = () => {
-    p = Math.min(100, p + 2 + Math.random() * 5);
+  const fill = () => {
+    p = Math.min(100, p + 5 + Math.random() * 8);
     ring.setAttribute('stroke-dashoffset', c * (1 - p / 100));
     pct.textContent = Math.round(p) + '%';
-    msg.textContent = msgs[Math.min(msgs.length - 1, Math.floor(p / 26))];
-    OB.timers.push(setTimeout(p >= 100 ? () => { OB.i++; obRender(); } : step, p >= 100 ? 500 : 110));
+    msg.textContent = msgs[p < 55 ? 0 : 1];
+    OB.timers.push(setTimeout(p >= 100 ? () => { OB.i++; obRender(); } : fill, p >= 100 ? 450 : 100));
   };
-  step();
+  fill();
 }
 
 function initSig() {
@@ -260,12 +234,18 @@ function initSig() {
 
 function finishOnboarding() {
   const habit = {};
-  QUIZ.forEach((q, qi) => { if (q.habit && OB.answers[qi] != null) habit[q.habit] = q.vals[OB.answers[qi]]; });
+  let source = S.source;
+  QUIZ.forEach((q, qi) => {
+    const ai = OB.answers[qi];
+    if (ai == null) return;
+    if (q.habit) habit[q.habit] = q.vals[ai];
+    if (q.source) source = q.a[ai][0];
+  });
   const answers = {
     habit: habit.perWeek && habit.minutes ? habit : null,
     name: OB.name, age: OB.age, cleanDays: OB.cleanDays,
     symptoms: [...OB.symptoms], goals: [...OB.goals], plan: OB.plan,
-    score: OB.answers.length ? obScore() : S.score,
+    score: obScore(), source,
   };
   OB.timers.forEach(clearTimeout); OB = null;
   afterOnboarding(answers);
@@ -274,7 +254,8 @@ function finishOnboarding() {
 Object.assign(ACT, {
   'ob-next': () => { if (OB.i < OB_STEPS.length - 1) { OB.i++; obRender(); } },
   'ob-back': () => {
-    if (OB.i === STEP.calc + 1) OB.i = STEP.calc - 1;       // don't replay the loading screen
+    const at = OB_STEPS[OB.i].id;
+    if (at === 'result' || (at === 'symptoms' && obScore() == null)) OB.i = stepAt('about');   // don't replay the loading screen, or show a result that doesn't exist
     else OB.i = Math.max(0, OB.i - 1);
     obRender();
   },
@@ -285,17 +266,19 @@ Object.assign(ACT, {
     el.classList.add('on');
     OB.timers.push(setTimeout(() => { OB.i++; obRender(); }, 220));
   },
-  'ob-skip-quiz': () => { OB.i = QUIZ_END; obRender(); },
+  'ob-skip-quiz': () => { OB.i = stepAt('about'); obRender(); },
   'ob-save-name': () => {
     OB.name = $('#obName', OB.el).value.trim().slice(0, 24) || OB.name;
     const age = +$('#obAge', OB.el).value;
     if (!(age >= 18 && age <= 99)) return toast('QUITP is for adults 18 and over');
     const clean = $('#obClean', OB.el);
     OB.cleanDays = clean ? Math.max(0, Math.min(365, Math.floor(+clean.value) || 0)) : 0;
-    OB.age = age; OB.i++; obRender();
+    OB.age = age;
+    OB.i = obScore() == null ? stepAt('symptoms') : OB.i + 1;       // quiz skipped: there is no result to show
+    obRender();
   },
-  'ob-symptom': el => { const v = el.dataset.v; OB.symptoms.has(v) ? OB.symptoms.delete(v) : OB.symptoms.add(v); el.classList.toggle('on'); },
-  'ob-goal': el => { const v = +el.dataset.v; OB.goals.has(v) ? OB.goals.delete(v) : OB.goals.add(v); el.classList.toggle('on'); },
+  'ob-symptom': el => { const v = el.dataset.v; OB.symptoms.has(v) ? OB.symptoms.delete(v) : OB.symptoms.add(v); el.setAttribute('aria-pressed', el.classList.toggle('on')); },
+  'ob-goal': el => { const v = +el.dataset.v; OB.goals.has(v) ? OB.goals.delete(v) : OB.goals.add(v); el.setAttribute('aria-pressed', el.classList.toggle('on')); },
   'ob-sig-clear': () => { const c = $('#sig', OB.el); c.getContext('2d').clearRect(0, 0, c.width, c.height); OB.signed = false; },
   'ob-sign': () => { if (!OB.signed) return toast('Sign in the box to continue'); OB.i++; obRender(); },
   'ob-plan': el => { OB.plan = el.dataset.v; $$('.plan', OB.el).forEach(b => b.classList.toggle('on', b === el)); },
