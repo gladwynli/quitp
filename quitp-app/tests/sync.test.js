@@ -10,7 +10,29 @@ test('blankState has no demo data', () => {
   assert.deepEqual(s.relapses, []);
   assert.equal(s.name, '');
   assert.equal(s.best, 0);
-  assert.equal(s.blocker.on, false);
+});
+
+test('blankState carries where they heard about us and the last orb celebrated, both unset', () => {
+  const s = blankState();
+  assert.equal(s.source, null);
+  assert.equal(s.seenOrb, null);
+});
+
+test('source and seenOrb are saved to the account', () => {
+  const out = toServer({ ...blankState(), source: 'TikTok', seenOrb: 7 });
+  assert.equal(out.source, 'TikTok');
+  assert.equal(out.seenOrb, 7);
+  const back = fromServer(out, '2026-12-01T00:00:00Z');
+  assert.equal(back.source, 'TikTok');
+  assert.equal(back.seenOrb, 7);
+});
+
+test('state no longer carries the unused blocker and settings', () => {
+  const s = blankState();
+  assert.equal('blocker' in s, false);
+  assert.equal('settings' in s, false);
+  assert.equal(PRIVATE_KEYS.includes('blocker'), false);
+  assert.equal(PRIVATE_KEYS.includes('settings'), false);
 });
 
 test('toServer drops startAt and unknown keys', () => {
@@ -107,9 +129,73 @@ test('isMember: only a running subscription or a paid lifetime counts', () => {
   const { isMember } = require('../js/sync.js');
   assert.equal(isMember(null), false);
   assert.equal(isMember({ plan: null, status: 'none' }), false);            // started checkout, never paid
-  assert.equal(isMember({ plan: 'year', status: 'active' }), true);
+  assert.equal(isMember({ plan: 'month', status: 'active' }), true);
   assert.equal(isMember({ plan: 'month', status: 'trialing' }), true);
   assert.equal(isMember({ plan: 'life', status: 'active' }), true);
   assert.equal(isMember({ plan: 'month', status: 'canceled' }), false);
-  assert.equal(isMember({ plan: 'year', status: 'past_due' }), false);
+  assert.equal(isMember({ plan: 'month', status: 'past_due' }), false);
+});
+
+test('two plans are on sale: monthly at $9.99 and lifetime at $49', () => {
+  const { PLAN_LIST } = require('../js/sync.js');
+  assert.deepEqual(PLAN_LIST.map(p => p.slice(0, 3)), [['month', 'Monthly', '$9.99'], ['life', 'Lifetime', '$49']]);
+});
+
+test('a new account starts on a plan that is on sale', () => {
+  const { PLAN_LIST } = require('../js/sync.js');
+  assert.ok(PLAN_LIST.some(p => p[0] === blankState().plan));
+});
+
+test('a plan saved before the list changed (the old yearly one) falls back to the default', () => {
+  const { validPlan } = require('../js/sync.js');
+  assert.equal(validPlan('year'), blankState().plan);
+  assert.equal(validPlan(undefined), blankState().plan);
+  assert.equal(validPlan('month'), 'month');
+  assert.equal(validPlan('life'), 'life');
+  assert.equal(fromServer({ plan: 'year' }, '2026-12-10T00:00:00Z').plan, blankState().plan);
+});
+
+test('membershipInfo: a lifetime membership is kept for good', () => {
+  const { membershipInfo } = require('../js/sync.js');
+  assert.deepEqual(membershipInfo({ plan: 'life', status: 'active', current_period_end: null }), { name: 'Lifetime', kind: 'life', until: null });
+});
+
+test('membershipInfo: a running monthly membership renews on its period end', () => {
+  const { membershipInfo } = require('../js/sync.js');
+  assert.deepEqual(membershipInfo({ plan: 'month', status: 'active', current_period_end: '2027-01-13T07:00:39+00:00', cancel_at_period_end: false }),
+    { name: 'Monthly', kind: 'renews', until: '2027-01-13T07:00:39+00:00' });
+});
+
+test('membershipInfo: a monthly membership that was cancelled ends on its period end', () => {
+  const { membershipInfo } = require('../js/sync.js');
+  assert.deepEqual(membershipInfo({ plan: 'month', status: 'active', current_period_end: '2027-01-13T07:00:39+00:00', cancel_at_period_end: true }),
+    { name: 'Monthly', kind: 'ends', until: '2027-01-13T07:00:39+00:00' });
+});
+
+test('membershipInfo: nothing to show for someone who is not a member', () => {
+  const { membershipInfo } = require('../js/sync.js');
+  assert.equal(membershipInfo(null), null);
+  assert.equal(membershipInfo({ plan: 'month', status: 'canceled', current_period_end: '2027-01-13T07:00:39+00:00' }), null);
+});
+
+/* The account is reloaded whenever the tab is shown again; the membership is loaded separately, once. */
+const SERVER_ME = { profile: { username: 'steady', start_set: true } };
+const PAID = { plan: 'month', status: 'active', current_period_end: '2027-01-13T07:00:39+00:00', cancel_at_period_end: false };
+
+test('makeMe: reloading the same account keeps the membership that was loaded for it', () => {
+  const { makeMe } = require('../js/sync.js');
+  const before = { id: 'u1', email: 'a@example.com', username: 'steady', startSet: true, member: PAID };
+  assert.deepEqual(makeMe(SERVER_ME, { id: 'u1', email: 'a@example.com' }, before),
+    { id: 'u1', email: 'a@example.com', username: 'steady', startSet: true, member: PAID });
+});
+
+test('makeMe: a different account does not inherit the last one’s membership', () => {
+  const { makeMe } = require('../js/sync.js');
+  const before = { id: 'u1', email: 'a@example.com', username: 'steady', startSet: true, member: PAID };
+  assert.equal(makeMe(SERVER_ME, { id: 'u2', email: 'b@example.com' }, before).member, undefined);
+});
+
+test('makeMe: the first load builds the account with no membership yet', () => {
+  const { makeMe } = require('../js/sync.js');
+  assert.deepEqual(makeMe(SERVER_ME, { id: 'u1' }, null), { id: 'u1', email: '', username: 'steady', startSet: true });
 });

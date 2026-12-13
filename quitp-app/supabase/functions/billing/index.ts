@@ -1,7 +1,8 @@
 // Called by the signed-in app. { action: 'checkout', plan } → { url } of a Stripe Checkout page.
-// { action: 'cancel' } stops any running subscription (used before an account is deleted).
+// { action: 'cancel' } stops any running subscription at once (used before an account is deleted).
+// { action: 'end' } stops it at the end of the paid period; { action: 'resume' } undoes that. Both → { membership }.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { PLANS, stripe } from '../_shared/stripe.ts';
+import { endsAtPeriodEnd, periodEnd, PLANS, stripe } from '../_shared/stripe.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const admin = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -41,6 +42,15 @@ Deno.serve(async (req) => {
         await stripe('DELETE', `/subscriptions/${row.stripe_subscription_id}`);
       }
       return reply({ ok: true });
+    }
+
+    if (input.action === 'end' || input.action === 'resume') {
+      if (!row?.stripe_subscription_id || !['active', 'trialing', 'past_due'].includes(row.status)) return reply({ error: 'no_subscription' }, 409);
+      const sub = await stripe('POST', `/subscriptions/${row.stripe_subscription_id}`, { cancel_at_period_end: input.action === 'end' });
+      const membership = { plan: row.plan, status: sub.status, current_period_end: periodEnd(sub), cancel_at_period_end: endsAtPeriodEnd(sub) };
+      const { error } = await admin.from('memberships').update({ ...membership, updated_at: new Date().toISOString() }).eq('user_id', user.id);
+      if (error) return reply({ error: 'server_error' }, 500);
+      return reply({ membership });
     }
 
     if (input.action === 'checkout') {

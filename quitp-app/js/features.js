@@ -1,15 +1,21 @@
 'use strict';
 /* Overlays and features: pledge, breathing, reset, panic, journal,
-   orbs, lessons, community posts, sounds, profile edits. */
+   orbs and milestones, lessons, community posts, sounds, profile edits. */
 
 /* ---------- overlay plumbing ---------- */
+/* Every overlay is a dialog: focus moves into it when it opens and back to where it was when it closes. */
 function openOverlay(html, cls = 'full', renderFn) {
   const el = document.createElement('div');
   el.className = 'ov ' + cls;
   el.innerHTML = html;
+  el.tabIndex = -1;
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el._back = document.activeElement;
   if (renderFn) el._render = renderFn;
   $('#overlays').append(el);
   requestAnimationFrame(() => el.classList.add('in'));
+  el.focus({ preventScroll: true });
   return el;
 }
 function closeOverlay(el) {
@@ -18,6 +24,7 @@ function closeOverlay(el) {
   el._closing = true;
   if (el._onclose) el._onclose();
   el.classList.remove('in');
+  if (el.contains(document.activeElement) && el._back && el._back.isConnected) el._back.focus({ preventScroll: true });
   setTimeout(() => el.remove(), 260);
 }
 function closeAll() { $$('#overlays > .ov').forEach(closeOverlay); }
@@ -38,7 +45,7 @@ function refreshOverlays() { $$('#overlays > .ov').forEach(el => { if (el._rende
 const topOverlay = () => $('#overlays').lastElementChild;
 
 const pageHead = (title, right = '') => `<header class="page-head"><button class="iconbtn" data-act="close" aria-label="Back">${icon('back')}</button><h2>${title}</h2><span class="page-right">${right}</span></header>`;
-const sheet = inner => `<div class="backdrop" data-act="close"></div><div class="sheet-body" role="dialog" aria-modal="true"><span class="grab"></span>${inner}</div>`;
+const sheet = inner => `<div class="backdrop" data-act="close"></div><div class="sheet-body"><span class="grab"></span>${inner}</div>`;
 
 ACT.close = el => closeOverlay(el.closest('.ov'));
 
@@ -52,6 +59,18 @@ document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   const top = topOverlay();
   if (top && !top.classList.contains('ob') && !top.classList.contains('locked')) closeOverlay(top);
+});
+
+/* Tab stays inside the overlay on top. */
+document.addEventListener('keydown', e => {
+  const top = topOverlay();
+  if (e.key !== 'Tab' || !top) return;
+  const stops = $$('button, [href], input, textarea, select, [tabindex="0"]', top).filter(x => !x.disabled && x.getClientRects().length);
+  const first = stops[0], last = stops[stops.length - 1], at = document.activeElement;
+  if (!stops.length) e.preventDefault();
+  else if (!top.contains(at) || at === top) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+  else if (e.shiftKey && at === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
 });
 
 /* ---------- pledge ---------- */
@@ -84,7 +103,7 @@ ACT.pledge = () => {
 /* ---------- breathing ---------- */
 const fmtClock = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 
-/* Runs an exercise inside box, which holds .b-ink (canvas), .b-word and .b-label. It loops until stopped.
+/* Runs an exercise inside box, which holds .b-art (canvas), .b-word and .b-label. It loops until stopped.
    Each phase moves the lungs from where they were to full (1) or empty (0); a hold keeps them where they are.
    Returns a function that stops it. */
 function runBreath(box, ex) {
@@ -98,13 +117,13 @@ function runBreath(box, ex) {
     timer = setTimeout(phase, p[1] * 1000);
   };
   timer = setTimeout(phase, 900);
-  const stopInk = inkCircle($('.b-ink', box), (typeof BREATH_HUES !== 'undefined' && BREATH_HUES[ex.id]) || 262, now => {
+  const stopOrb = breathOrb($('.b-art', box), now => {
     const x = Math.min(1, Math.max(0, (now - move.at) / (move.secs * 1000)));
     return move.from + (move.to - move.from) * (1 - Math.cos(Math.PI * x)) / 2;
   });
-  return () => { clearTimeout(timer); stopInk(); };
+  return () => { clearTimeout(timer); stopOrb(); };
 }
-const BREATH_STAGE = `<div class="b-stage"><canvas class="b-ink" aria-hidden="true"></canvas><span class="b-word" aria-hidden="true">Ready</span></div>
+const BREATH_STAGE = `<div class="b-stage"><canvas class="b-art" aria-hidden="true"></canvas><span class="b-word" aria-hidden="true">Ready</span></div>
       <p class="b-label" aria-live="polite">Get comfortable</p>`;
 
 function openBreathe(ex) {
@@ -119,20 +138,21 @@ function openBreathe(ex) {
   let left = ex.total;
   const clock = setInterval(() => {
     left--; cnt.textContent = fmtClock(Math.max(0, left));
-    if (left <= 0) { markTodo('meditate'); closeOverlay(el); render(true); toast('Session complete. Nicely done.'); }
+    if (left <= 0) { closeOverlay(el); toast('Session complete. Nicely done.'); }
   }, 1000);
   el._onclose = () => { clearInterval(clock); stop(); };
 }
 
-/* The breathing circle: a ring of wet ink, drawn in light. It draws in tight as the lungs fill and
-   spreads wide as they empty. Three layers, back to front:
-     glow   – one soft halo
-     wash   – a wide, half-transparent ring under the stroke
-     stroke – many thin strands, each a slightly different ring, some running dry and breaking up
+/* The breathing orb: one circle of pale light that grows as the lungs fill and settles as they empty.
+   Back to front:
+     outer ring – where a full breath ends; it lights as the orb reaches it
+     body       – a soft, see-through fill, so the camera on the Panic screen still shows through
+     echoes     – two faint rings that trail the edge: inside it on the way in, outside it on the way out
+     edge       – the bright rim, with the only colour in the drawing: a violet glow
    level(now) says how full the lungs are, 0 to 1. Returns a function that stops the drawing. */
-function inkCircle(canvas, hue, level) {
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, rnd = Math.random;
-  const strands = Array.from({ length: 60 }, () => ({ o: (rnd() + rnd() + rnd()) / 1.5 - 1, w: 0.6 + rnd() * 2.8, a: 0.07 + rnd() * 0.3, p: rnd() * 6.283, dry: rnd() < 0.45, dash: 30 + rnd() * 160, gap: 6 + rnd() * 46, spin: (rnd() - 0.5) * 0.1 }));
+function breathOrb(canvas, level) {
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, INK = '236, 230, 255';
+  const echo = [0, 0];
   let raf = 0, shown = 0, last = 0;
 
   function frame(now) {
@@ -145,54 +165,34 @@ function inkCircle(canvas, hue, level) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
 
-    const t = calm ? 0 : now / 1000, S = Math.min(w, h), cx = w / 2, cy = h / 2;
+    const S = Math.min(w, h), cx = w / 2, cy = h / 2;
     const dt = Math.min(0.1, (now - (last || now)) / 1000);
     last = now;
     shown += (level(now) - shown) * Math.min(1, dt * 8);
-    const open = 1 - shown;                                    // widest with empty lungs
+    echo[0] += (shown - echo[0]) * Math.min(1, dt * 3.2);
+    echo[1] += (shown - echo[1]) * Math.min(1, dt * 1.9);
 
-    const R = S * (0.2 + 0.17 * open), T = S * (0.03 + 0.026 * open);
-    // The ring is never a perfect circle: it leans and shifts a little as a whole
-    const lean = a => S * 0.009 * (Math.sin(a * 2 + t * 0.21) + 0.6 * Math.sin(a * 3 - t * 0.33 + 1.1));
-    const ring = radius => {
-      g.beginPath();
-      for (let n = 0; n <= 72; n++) {
-        const a = n / 72 * 6.2832, r = radius(a);
-        if (n) g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); else g.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-      }
-      g.closePath();
-    };
-    g.lineCap = 'round'; g.lineJoin = 'round';
-    // Colour: the app's own violet-to-cyan, running round the ring and turning slowly
-    const sweep = g.createConicGradient(t * 0.12, cx, cy);
-    sweep.addColorStop(0, '#7b45ee'); sweep.addColorStop(0.3, '#a784ff'); sweep.addColorStop(0.55, '#43dcf0'); sweep.addColorStop(0.8, '#a784ff'); sweep.addColorStop(1, '#7b45ee');
+    const circle = r => { g.beginPath(); g.arc(cx, cy, r, 0, 6.2832); };
+    const size = l => S * (0.2 + 0.215 * l), r = size(shown);               // never smaller than the word in the middle
+    const near = Math.min(1, Math.max(0, (shown - 0.86) / 0.14)), full = near * near * (3 - 2 * near);
 
-    // Glow: one soft halo under everything, wider as the circle spreads
-    const soak = 0.55 + 0.45 * open;
+    g.lineWidth = 1;
+    g.strokeStyle = `rgba(${INK}, ${0.16 + 0.38 * full})`; circle(S * 0.43); g.stroke();
+
+    const body = g.createRadialGradient(cx, cy, 0, cx, cy, r);
+    body.addColorStop(0, `rgba(${INK}, .03)`); body.addColorStop(0.6, `rgba(${INK}, .07)`); body.addColorStop(0.9, `rgba(${INK}, .16)`); body.addColorStop(1, `rgba(${INK}, .3)`);
+    g.fillStyle = body; circle(r); g.fill();
+
+    if (!calm) echo.forEach((e, n) => { g.strokeStyle = `rgba(${INK}, ${0.3 - n * 0.12})`; circle(size(e)); g.stroke(); });
+
     g.save();
-    g.shadowColor = 'rgba(123, 69, 238, .85)'; g.shadowBlur = S * 0.11 * soak;
-    ring(a => R + lean(a)); g.strokeStyle = sweep; g.globalAlpha = 0.5; g.lineWidth = T * 0.9; g.stroke();
+    g.shadowColor = 'rgba(150, 112, 255, .95)'; g.shadowBlur = S * 0.07 * dpr * (0.45 + 0.55 * shown);
+    g.strokeStyle = `rgba(${INK}, .95)`; g.lineWidth = 1.7; circle(r); g.stroke();
     g.restore();
-
-    // Wash, then the stroke itself: coloured strands, with a few pale ones as highlights
-    g.globalAlpha = 0.28;
-    ring(a => R + lean(a)); g.strokeStyle = sweep; g.lineWidth = T * 1.5; g.stroke();
-    strands.forEach((k, n) => {
-      const turn = t * k.spin + k.p;
-      ring(a => R + lean(a) + k.o * T * 0.56 * (1 + 0.3 * Math.sin(a * 2 + k.p)) + S * 0.004 * Math.sin(a * 5 + turn * 3));
-      g.setLineDash(k.dry ? [k.dash, k.gap] : []);
-      g.lineDashOffset = turn * 60;
-      g.strokeStyle = n % 6 ? sweep : '#f1ecff';
-      g.globalAlpha = n % 6 ? k.a * 0.8 : k.a * 0.5;
-      g.lineWidth = k.w * (S / 420) * (0.85 + 0.4 * open);
-      g.stroke();
-    });
-    g.setLineDash([]); g.globalAlpha = 1;
   }
   raf = requestAnimationFrame(frame);
   return () => cancelAnimationFrame(raf);
 }
-ACT.meditate = () => openBreathe(EXERCISES[0]);
 ACT.breathe = el => openBreathe(EXERCISES.find(x => x.id === el.dataset.id) || EXERCISES[0]);
 
 /* ---------- reset (log a relapse) ---------- */
@@ -203,13 +203,13 @@ ACT.reset = () => {
   openOverlay(sheet(`
     <h2>Log a relapse?</h2>
     <p class="muted">A relapse doesn’t erase the ${streakDays()} ${streakDays() === 1 ? 'day' : 'days'} you just did. Log it honestly and start again from now.</p>
-    <p class="label">What set it off?</p>
-    <div class="chips" id="trigChips">${TRIGGERS.map((t, i) => `<button class="chipbtn ${i ? '' : 'on'}" data-act="pick-chip">${t}</button>`).join('')}</div>
+    <p class="label">What set it off? (optional)</p>
+    <div class="chips" id="trigChips">${TRIGGERS.map(t => `<button type="button" class="chipbtn" data-act="pick-chip" aria-pressed="false">${t}</button>`).join('')}</div>
     <textarea id="resetNote" rows="2" placeholder="Anything you want to remember about it (optional)"></textarea>
     <button class="btn red" data-act="confirm-reset">I relapsed</button>
     <button class="btn ghost" data-act="close">I’m still going</button>`), 'sheet');
 };
-ACT['pick-chip'] = el => { $$('.chipbtn', el.parentElement).forEach(b => b.classList.toggle('on', b === el)); };
+ACT['pick-chip'] = el => { $$('.chipbtn', el.parentElement).forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', b === el); }); };
 
 /* The timer restarts on screen straight away, but nothing is saved or sent until the undo window
    closes (or the page is hidden), so Undo simply puts the old values back. */
@@ -247,17 +247,7 @@ function commitReset() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') commitReset(); });
 window.addEventListener('pagehide', commitReset);
 
-/* ---------- more menu ---------- */
-ACT.more = () => {
-  const items = [
-    ['open-journal', 'pen', 'Journal', `${S.journal.length} entries`],
-    ['open-orbs', 'trophy', 'Achievements', `${ORBS.filter(o => streakDays() >= o.days).length} of ${ORBS.length} orbs`],
-    ['open-challenge', 'target', '30-day challenge', challengeDone() ? 'Complete' : `Day ${challengeDay()} of ${GOAL_DAYS}`],
-    ['open-reasons', 'heart', 'My why', 'The reason you started'],
-    ['reset', 'reset', 'I relapsed', 'Log it and start again from now'],
-  ];
-  openOverlay(sheet(`<h2>More</h2><div class="list flat">${items.map(([a, ic, t, s]) => `<button class="item" data-act="${a}" data-from-sheet="1"><span class="item-ic violet">${icon(ic)}</span><span class="item-tx"><b>${t}</b><small>${s}</small></span>${icon('chev', 18)}</button>`).join('')}</div>`), 'sheet');
-};
+/* ---------- sheets that hand over to something else ---------- */
 /* Items opened from a sheet close the sheet first. */
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-from-sheet]');
@@ -270,44 +260,83 @@ ACT['open-board'] = () => { communityTab = 'board'; go('community'); };
 let camStream = null;
 function stopCam() { if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; } }
 
-/* The Panic Button: the breathing circle starts straight away and keeps going, with the ways out underneath it. */
+/* The Panic Button opens on the mirror: the camera, full screen, with the ways out underneath it. Breathing is one of
+   them: it swaps the camera for the orb, and the same button swaps back. (.mirror on the overlay is the camera side.) */
 ACT.panic = () => {
   S.urges[today()] = (S.urges[today()] || 0) + 1; save();
   const el = openOverlay(`
     <video class="panic-cam" autoplay playsinline muted hidden></video>
     <div class="panic-tint"></div>
-    <header class="panic-head"><span class="logo sm">QUITP</span><button class="iconbtn" data-act="close" aria-label="Close">${icon('x')}</button></header>
+    <header class="panic-head"><span class="logo sm">Untempted</span><button class="iconbtn" data-act="close" aria-label="Close">${icon('x')}</button></header>
     <div class="center-col">
       ${BREATH_STAGE}
+      <p class="panic-say" aria-live="polite"></p>
+      <p class="panic-note" aria-live="polite"></p>
     </div>
     <div class="panic-actions">
-      <button class="btn ghost-w" data-act="panic-mirror">${icon('camera', 18)} Look at yourself</button>
-      <button class="btn white" data-act="panic-help">I’m thinking of relapsing</button>
-      <button class="btn outline-w" data-act="reset" data-from-sheet="1">I relapsed</button>
-    </div>`, 'full panicov breathing');
-  const stop = runBreath(el, EXERCISES[0]);
-  const done = setTimeout(() => markTodo('meditate'), 60000);      // a full minute here counts as today's breathing session
-  el._onclose = () => { stop(); clearTimeout(done); stopCam(); };
+      <button class="btn ghost-w" data-act="panic-swap"></button>
+      <button class="btn white" data-act="panic-help">I need more help</button>
+    </div>`, 'full panicov');
+  const done = setTimeout(() => { $('.panic-note', el).textContent = 'One minute down. Stay as long as you need.'; }, 60000);
+  el._onclose = () => { if (el._stopBreath) el._stopBreath(); if (el._stopLines) el._stopLines(); clearTimeout(done); stopCam(); };
+  panicMirror(el);
 };
 
-ACT['panic-mirror'] = async el => {
-  const ov = el.closest('.ov'), vid = $('.panic-cam', ov);
-  if (camStream) { stopCam(); vid.hidden = true; el.lastChild.textContent = ' Look at yourself'; return; }
+/* Shows the camera. If there isn't one, or it's refused, the screen falls back to breathing. */
+async function panicMirror(ov) {
+  const vid = $('.panic-cam', ov), here = () => ov.isConnected && ov.classList.contains('mirror');
+  if (ov._stopBreath) { ov._stopBreath(); ov._stopBreath = null; }
+  ov.classList.add('mirror');
+  $('[data-act="panic-swap"]', ov).innerHTML = `${icon('leaf', 18)} Breathe`;
   try {
-    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });   // ask for full HD; the default is 640×480, which goes soft full-screen
-    vid.srcObject = camStream; vid.hidden = false;
-    el.lastChild.textContent = ' Turn camera off';
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });   // ask for full HD; the default is 640×480, which goes soft full-screen
+    if (!here()) return stream.getTracks().forEach(t => t.stop());   // closed, or swapped to breathing, while the browser was still asking
+    stopCam(); camStream = stream;
+    vid.srcObject = stream; vid.hidden = false;
+    if (ov._stopLines) ov._stopLines();
+    ov._stopLines = panicLines(ov);
   } catch (err) {
+    if (!here()) return;
     toast('Camera isn’t available here');
+    panicBreathe(ov);
   }
-};
+}
+/* Puts the camera away and starts the breathing from the top. */
+function panicBreathe(ov) {
+  const vid = $('.panic-cam', ov);
+  stopCam(); vid.hidden = true; vid.srcObject = null;
+  if (ov._stopLines) { ov._stopLines(); ov._stopLines = null; }
+  ov.classList.remove('mirror');
+  $('[data-act="panic-swap"]', ov).innerHTML = `${icon('camera', 18)} Look at yourself`;
+  $('.b-word', ov).textContent = 'Ready'; $('.b-label', ov).textContent = 'Get comfortable';
+  ov._stopBreath = runBreath(ov, EXERCISES[0]);
+}
+/* The lines on the mirror: one short line at a time, in red, across the top of the picture. Each one lands hard and
+   holds for about three seconds. They start a moment after the camera comes on and keep going, in a new order each time
+   round, with the streak among them once there is one. Returns a function that stops them. */
+function panicLines(ov) {
+  const el = $('.panic-say', ov), d = streakDays();
+  const lines = d >= 1 ? [...PANIC_LINES, `${d} ${d === 1 ? 'day' : 'days'} clean. Don’t waste ${d === 1 ? 'it' : 'them'}.`] : PANIC_LINES.filter(l => !/streak/i.test(l));
+  let queue = [], timer;
+  const show = () => {
+    if (!queue.length) {
+      queue = [...lines].sort(() => Math.random() - 0.5);
+      if (queue[0] === el.textContent) queue.push(queue.shift());   // never the same line twice running
+    }
+    el.textContent = queue.shift();
+    el.classList.add('in');
+    timer = setTimeout(() => { el.classList.remove('in'); timer = setTimeout(show, 450); }, 3200);
+  };
+  timer = setTimeout(show, 1200);
+  return () => { clearTimeout(timer); el.classList.remove('in'); el.textContent = ''; };
+}
+ACT['panic-swap'] = el => { const ov = el.closest('.ov'); if (ov.classList.contains('mirror')) panicBreathe(ov); else panicMirror(ov); };
 
 ACT['panic-help'] = () => {
   openOverlay(sheet(`
     <h2>Let’s get through the next minute</h2>
     <p class="muted">Pick one. Any of them is better than staying where you are.</p>
     <div class="list flat">
-      <button class="item" data-act="meditate" data-from-sheet="1"><span class="item-ic violet">${icon('leaf')}</span><span class="item-tx"><b>Breathe for 60 seconds</b><small>Slow the body down first</small></span>${icon('chev', 18)}</button>
       <button class="item" data-act="journal-new" data-from-sheet="1"><span class="item-ic cyan">${icon('pen')}</span><span class="item-tx"><b>Write it down</b><small>Name the urge and what set it off</small></span>${icon('chev', 18)}</button>
       <button class="item" data-act="open-reasons" data-from-sheet="1"><span class="item-ic red">${icon('heart')}</span><span class="item-tx"><b>Read my why</b><small>In your own words</small></span>${icon('chev', 18)}</button>
       <button class="item" data-act="urge-passed"><span class="item-ic green">${icon('check')}</span><span class="item-tx"><b>It passed</b><small>Log the win and carry on</small></span>${icon('chev', 18)}</button>
@@ -321,19 +350,18 @@ document.addEventListener('submit', e => {
 });
 
 /* ---------- journal ---------- */
-const MOODS = ['😣', '😕', '😐', '🙂', '😄'];
 function journalPage() {
   return `${pageHead('Journal', `<button class="iconbtn solid" data-act="journal-new" aria-label="New entry">${icon('plus')}</button>`)}
-  <div class="page-body">${S.journal.length ? S.journal.map(j => `<article class="card entry"><div class="row between"><span class="muted sm">${fmtDate(j.at, { weekday: 'short', month: 'short', day: 'numeric' })}</span><span>${MOODS[j.mood - 1] || ''}</span></div><p>${esc(j.text)}</p><button class="link danger" data-act="journal-del" data-id="${j.id}">Delete</button></article>`).join('') : '<p class="empty muted">Nothing here yet. Writing down an urge is one of the fastest ways to shrink it.</p>'}</div>`;
+  <div class="page-body">${S.journal.length ? S.journal.map(j => `<article class="card entry"><div class="row between"><span class="muted sm">${fmtDate(j.at, { weekday: 'short', month: 'short', day: 'numeric' })}</span><span>${MOOD_FACES[j.mood - 1] || ''}</span></div><p>${esc(j.text)}</p><button class="link danger" data-act="journal-del" data-id="${j.id}">Delete</button></article>`).join('') : '<p class="empty muted">Nothing here yet. Writing down an urge is one of the fastest ways to shrink it.</p>'}</div>`;
 }
 ACT['open-journal'] = () => openPage(journalPage);
 ACT['journal-new'] = () => {
   openOverlay(sheet(`<h2>New entry</h2>
-    <div class="moods" id="jMood">${MOODS.map((e, i) => `<button class="${i === 2 ? 'on' : ''}" data-act="pick-mood" data-v="${i + 1}" aria-label="Mood ${i + 1} of 5">${e}</button>`).join('')}</div>
+    <div id="jMood">${moodRow(3, 'pick-mood')}</div>
     <textarea id="jText" rows="5" maxlength="1000" placeholder="What happened today? What helped?"></textarea>
     <button class="btn violet" data-act="journal-save">Save entry</button>`), 'sheet');
 };
-ACT['pick-mood'] = el => $$('button', el.parentElement).forEach(b => b.classList.toggle('on', b === el));
+ACT['pick-mood'] = el => $$('button', el.parentElement).forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', b === el); });
 ACT['journal-save'] = el => {
   const ov = el.closest('.ov'), text = $('#jText', ov).value.trim();
   if (!text) return toast('Write a line or two first');
@@ -342,10 +370,10 @@ ACT['journal-save'] = el => {
 };
 ACT['journal-del'] = el => { S.journal = S.journal.filter(j => j.id !== el.dataset.id); save(); refreshOverlays(); render(true); };
 
-/* ---------- orbs / achievements ---------- */
+/* ---------- orbs ---------- */
 function orbsPage() {
   const d = streakDays(), cur = currentOrb(), nx = nextOrb();
-  return `${pageHead('Achievements')}
+  return `${pageHead('Orbs')}
   <div class="page-body">
     <section class="orb-hero">${orbHTML(cur, 150)}<h2 class="display">${cur.name}</h2>
       <p class="muted">${nx ? `${nx.days - d} more ${nx.days - d === 1 ? 'day' : 'days'} to reach ${nx.name}` : 'You hold every orb.'}</p>
@@ -355,6 +383,33 @@ function orbsPage() {
   </div>`;
 }
 ACT['open-orbs'] = () => openPage(orbsPage);
+
+/* ---------- milestones: a moment when a new orb is reached ---------- */
+/* Called every second by tick(). Does nothing while another screen is on top or a relapse can still be undone. */
+function checkMilestone() {
+  if (!ME || !S.onboarded || pendingReset || $('#overlays').childElementCount) return;
+  const r = nextCelebration(ORBS, streakDays(), S.seenOrb);
+  if (r.seen === S.seenOrb) return;
+  S.seenOrb = r.seen; save();
+  if (r.orb) { render(true); celebrate(r.orb); }       // redraw first, so the screen behind shows the new orb
+}
+
+function celebrate(orb) {
+  const whole = orb.days === GOAL_DAYS, nx = ORBS.find(o => o.days > orb.days);
+  const days = `${orb.days} ${orb.days === 1 ? 'day' : 'days'}`;
+  openOverlay(`
+    <div class="center-col">
+      <div class="cele-orb">${orbHTML(orb, 190)}</div>
+      <p class="cele-tag">${whole ? 'Challenge complete' : 'New orb'}</p>
+      <h2 class="display xl">${whole ? `${GOAL_DAYS} days.` : orb.name}</h2>
+      <p class="lead">${whole ? `You did it. ${orb.name} is yours.` : `You reached ${days}. ${orb.name} is yours.`}</p>
+      ${nx ? `<p class="muted">Next is ${nx.name}, at ${nx.days} days.</p>` : ''}
+    </div>
+    <div class="cele-acts">
+      ${whole ? `<button class="btn white" data-act="open-unwrapped" data-from-sheet="1">See your Unwrapped</button><button class="btn ghost" data-act="close">Keep going</button>`
+        : `<button class="btn white" data-act="close">Keep going</button>`}
+    </div>`, 'full cele').style.cssText = `--c1:${orb.c[0]};--c2:${orb.c[1]};--c3:${orb.c[2]}`;
+}
 
 /* ---------- 30-day challenge: lives in its own tab (challengeScreen in app.js) ---------- */
 ACT['open-challenge'] = () => go('challenge');
@@ -377,27 +432,127 @@ ACT['open-reasons'] = () => {
 };
 
 /* ---------- lessons ---------- */
+/* A lesson is read one card at a time. Next, or a tap on the card, moves on; the round button, or a tap on the
+   card's left edge, goes back. One card puts a question first and gives the study's answer on the next tap, and
+   the last card is the thing to do. READING is the lesson that is open: which card it is on, and whether that
+   question has been answered yet. */
+let READING = null;
+
 ACT['open-lesson'] = el => {
   const l = LESSONS.find(x => x.id === el.dataset.id);
   if (!l) return;
-  openPage(() => {
-    const done = S.lessonsDone.includes(l.id);
-    return `${pageHead('Lesson')}
-    <div class="page-body reader">
-      <div class="reader-art" style="--h:${l.hue}">${icon('book', 40)}</div>
-      <span class="tag">${l.cat} · ${l.min} min read</span>
-      <h1>${l.title}</h1>
-      ${l.body.map(p => `<p>${p}</p>`).join('')}
-      <aside class="reader-do"><span class="tag">Do this</span><p>${l.todo}</p></aside>
-      <div class="reader-src"><span class="tag">Sources</span>${l.src.map(x => `<p>${x}</p>`).join('')}</div>
-      <button class="btn ${done ? 'ghost' : 'violet'}" data-act="lesson-done" data-id="${l.id}">${done ? 'Completed ✓' : 'Mark as complete'}</button>
-    </div>`;
-  });
+  const R = READING = { l, at: 0, told: false, on: false, turn: 0, move: '' };
+  R.page = openPage(() => lessonHTML(R), 'lesson-page');
+  R.page.style.setProperty('--h', l.hue);
+  R.page._onclose = () => { hush(); if (READING === R) READING = null; };
+  if (canSpeak) speechSynthesis.getVoices();          // starts the device's list of voices loading, in case Listen has to fall back on one
+};
+
+function lessonHTML(R) {
+  const { l, at, on } = R, c = l.cards[at], n = l.cards.length + 1;
+  const asking = c && c.ask && !R.told, done = S.lessonsDone.includes(l.id);
+  let card;
+  if (!c) card = `<span class="lc-kicker">Do this</span><h1>${l.todo}</h1>
+        <div class="lc-src"><span class="tag">Sources</span>${l.src.map(x => `<p>${x}</p>`).join('')}</div>`;
+  else if (asking) card = `<p>${c.setup}</p><h1>${c.ask}</h1>`;
+  else card = `${c.ask ? `<p class="lc-asked">${c.ask}</p>`
+    : at ? '' : `<span class="lc-kicker">${l.title}</span>`}<h1>${c.h}</h1><p>${c.p}</p>`;
+  return `<header class="page-head lc-head">
+      <button class="iconbtn" data-act="close" aria-label="Close lesson">${icon('x')}</button>
+      <span class="lc-dots" role="img" aria-label="Card ${at + 1} of ${n}">${Array.from({ length: n }, (_, i) => `<i class="${i < at ? 'done' : i === at ? 'now' : ''}"></i>`).join('')}</span>
+      <button class="lc-listen ${on ? 'on' : ''}" data-act="lesson-listen" aria-pressed="${on}">${icon(on ? 'pause' : 'sound', 18)}${on ? 'Pause' : 'Listen'}</button>
+    </header>
+    <div class="lc-stage" data-act="lesson-tap"><div class="lc-card ${R.move}" aria-live="polite">${card}</div></div>
+    <footer class="lc-foot">
+      ${at ? `<button class="lc-back" data-act="lesson-back" aria-label="Previous card">${icon('back')}</button>` : ''}
+      ${!c ? `<button class="btn ${done ? 'ghost' : 'violet'}" data-act="lesson-done" data-id="${l.id}">${done ? 'Done' : 'Finish lesson'}</button>`
+    : '<button class="btn violet" data-act="lesson-next">Next</button>'}
+    </footer>`;
+}
+
+/* Redraws the open lesson after something in it changed. The keyboard keeps its place, and with Listen on the card is read aloud. */
+function lessonShow(move = '') {
+  const R = READING, held = R.page.contains(document.activeElement) && document.activeElement.dataset.act;
+  R.move = move; R.page._render(); R.move = '';
+  if (held) ($(`[data-act="${held}"]`, R.page) || $('.lc-foot .btn', R.page) || R.page).focus({ preventScroll: true });
+  if (R.on) lessonRead();
+}
+/* One card on (1) or back (-1). The question and its answer share a card: going on from the question shows the answer, going back from the answer shows the question. */
+function lessonStep(dir) {
+  const R = READING, c = R && R.l.cards[R.at];
+  if (!R) return;
+  if (c && c.ask && R.told !== dir > 0) { R.told = dir > 0; return lessonShow(dir > 0 ? 'up' : 'rev'); }
+  const to = R.at + dir;
+  if (to < 0 || to > R.l.cards.length) return;
+  R.at = to;
+  lessonShow(dir > 0 ? 'fwd' : 'rev');
+}
+ACT['lesson-next'] = () => lessonStep(1);
+ACT['lesson-back'] = () => lessonStep(-1);
+ACT['lesson-tap'] = (el, e) => {
+  if (String(getSelection())) return;                 // text was being selected, not tapped
+  const box = el.getBoundingClientRect();
+  lessonStep(e.clientX - box.left < box.width * .28 ? -1 : 1);
 };
 ACT['lesson-done'] = el => {
   if (!S.lessonsDone.includes(el.dataset.id)) S.lessonsDone.push(el.dataset.id);
-  markTodo('lesson'); refreshOverlays(); render(true); toast('Lesson complete');
+  markTodo('lesson'); closeOverlay(el.closest('.ov')); render(true); toast('Lesson complete');
 };
+/* Arrow keys turn the cards while the lesson is the top thing on screen. */
+document.addEventListener('keydown', e => {
+  if (!READING || topOverlay() !== READING.page) return;
+  if (e.key === 'ArrowRight') lessonStep(1);
+  else if (e.key === 'ArrowLeft') lessonStep(-1);
+});
+
+/* Listen plays the lesson's narration and turns the cards as it goes. Every card has its own recorded clip in
+   audio/lessons, and the card with the question has a second one for its answer (see lessonClip in data.js). */
+function lessonRead() {
+  const R = READING, turn = ++R.turn;
+  const { name, text } = lessonClip(R.l, R.at, R.told);
+  const live = () => READING === R && R.turn === turn && R.on;      // still open, still on this card, still listening
+  const next = () => setTimeout(() => {
+    if (!live()) return;
+    if (R.at < R.l.cards.length) lessonStep(1); else { R.on = false; lessonShow(); }
+  }, 450);
+  const a = R.clip = R.clip || new Audio();
+  hush();
+  a.onended = next;
+  a.onerror = () => { if (live()) lessonSpeak(text, next, live); };
+  if (a.dataset.name !== name) { a.dataset.name = name; a.src = `audio/lessons/${name}.mp3`; }
+  else if (a.error) return lessonSpeak(text, next, live);
+  else if (a.ended) a.currentTime = 0;                               // otherwise it was paused part-way, and carries on from there
+  a.play().catch(err => { if (err.name === 'NotAllowedError' && live()) lessonQuiet(); });
+}
+function hush() {
+  if (READING && READING.clip) READING.clip.pause();
+  if (canSpeak) speechSynthesis.cancel();
+}
+function lessonQuiet() { READING.on = false; lessonShow(); toast('Couldn’t play this lesson'); }
+
+/* If a clip won't load, the device's own voice reads that card instead, a sentence at a time (some browsers cut a
+   long passage off part-way through). The voice is the one the device is set to, if that speaks English. Otherwise a
+   British one is asked for, the lessons being written in British English; asking a Mac for American English by
+   language alone can get one of its joke voices. */
+const canSpeak = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+function lessonSpeak(text, next, live) {
+  if (!canSpeak) return lessonQuiet();
+  const own = speechSynthesis.getVoices().find(v => v.default), voice = own && /^en/i.test(own.lang) ? own : null;
+  READING.said = text.match(/[^.!?]+[.!?]+[”’)]*\s*|[^.!?]+$/g).map(s => new SpeechSynthesisUtterance(s.trim()));     // kept, so they aren't thrown away mid-speech
+  READING.said.forEach((u, i, all) => {
+    u.voice = voice; u.lang = voice ? voice.lang : 'en-GB'; u.rate = .95;
+    u.onerror = ev => { if (live() && ev.error !== 'interrupted' && ev.error !== 'canceled') lessonQuiet(); };
+    if (i === all.length - 1) u.onend = next;
+    speechSynthesis.speak(u);
+  });
+}
+ACT['lesson-listen'] = () => {
+  const R = READING;
+  R.on = !R.on;
+  if (!R.on) { R.turn++; hush(); }
+  lessonShow();
+};
+window.addEventListener('pagehide', hush);
 
 /* ---------- community posts ---------- */
 let COMMENTS_FOR = {};          // postId -> comments array (null while loading)
@@ -484,17 +639,105 @@ ACT['post-save'] = async el => {
   closeOverlay(ov); go('community'); toast('Posted');
 };
 
-/* ---------- sounds (generated noise, no audio files) ---------- */
-let AC = null, playing = null, soundNodes = [];
-function stopSound() { soundNodes.forEach(n => { try { n.stop ? n.stop() : n.disconnect(); } catch (e) { /* already stopped */ } }); soundNodes = []; playing = null; }
-function noise(brown) {
-  const len = AC.sampleRate * 3, buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
-  let last = 0;
-  for (let i = 0; i < len; i++) {
-    const w = Math.random() * 2 - 1;
-    if (brown) { last = (last + .02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w * .5;
+/* ---------- sounds (generated in the browser, no audio files) ---------- */
+let AC = null, playing = null, live = null;       // live: the sound that is playing now, { out, nodes }
+const NOISE = {};                                 // noise loops, made once each
+
+/* A stereo loop of noise. white is hiss, pink is softer (less treble), brown is a low rumble, and drops is
+   separate short ticks. The end is cross-faded into the start, so the loop point can't be heard. */
+function noiseLoop(ctx, kind, secs) {
+  const sr = ctx.sampleRate, key = kind + secs + '@' + sr;
+  if (NOISE[key]) return NOISE[key];
+  const n = Math.round(sr * secs), fade = Math.round(sr * .3), buf = ctx.createBuffer(2, n, sr), tick = Math.exp(-1 / (sr * .006));
+  for (let ch = 0; ch < 2; ch++) {
+    const raw = new Float32Array(n + fade), d = buf.getChannelData(ch);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, last = 0, env = 0;
+    for (let i = 0; i < n + fade; i++) {
+      const w = Math.random() * 2 - 1;
+      if (kind === 'brown') { last = (last + .02 * w) / 1.02; raw[i] = last * 3.5; }
+      else if (kind === 'pink') {
+        b0 = .99886 * b0 + w * .0555179; b1 = .99332 * b1 + w * .0750759; b2 = .969 * b2 + w * .153852;
+        b3 = .8665 * b3 + w * .3104856; b4 = .55 * b4 + w * .5329522; b5 = -.7616 * b5 - w * .016898;
+        raw[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * .5362) * .11; b6 = w * .115926;
+      } else if (kind === 'drops') {
+        if (Math.random() < 60 / sr) env = Math.max(env, Math.random() ** 2);      // about 60 drops a second on each side, most of them faint
+        raw[i] = w * env; env *= tick;
+      } else raw[i] = w * .5;
+    }
+    for (let i = 0; i < n; i++) {
+      const a = i / fade * Math.PI / 2;
+      d[i] = i < fade ? raw[i] * Math.sin(a) + raw[n + i] * Math.cos(a) : raw[i];
+    }
   }
-  const src = AC.createBufferSource(); src.buffer = buf; src.loop = true; return src;
+  return NOISE[key] = buf;
+}
+
+/* Builds one sound out of noise, filters and slow waves. Everything ends up in `out`, which starts silent and fades in. */
+function buildSound(ctx, id) {
+  const out = ctx.createGain(), nodes = [out];
+  const keep = n => (nodes.push(n), n);
+  const chain = (...ns) => ns.reduce((a, b) => (a.connect(b), b));
+  const loop = (kind, secs) => { const s = keep(ctx.createBufferSource()); s.buffer = noiseLoop(ctx, kind, secs); s.loop = true; s.start(); return s; };
+  const filter = (type, hz, q) => { const f = keep(ctx.createBiquadFilter()); f.type = type; f.frequency.value = hz; if (q) f.Q.value = q; return f; };
+  const gain = v => { const g = keep(ctx.createGain()); g.gain.value = v; return g; };
+  const slow = hz => { const o = keep(ctx.createOscillator()); o.frequency.value = hz; o.start(); return o; };
+
+  if (id === 'rain') {
+    // A light shower heard from indoors: the sharp hiss is rolled off, single drops patter over it, and there is a little warmth underneath.
+    chain(loop('pink', 9), filter('highpass', 450), filter('lowpass', 4500), gain(.22), out);
+    chain(loop('drops', 7), filter('bandpass', 2400, .6), gain(.3), out);
+    chain(loop('brown', 11), filter('lowpass', 160), gain(.02), out);
+  } else if (id === 'ocean') {
+    // The swell is two slow waves of different lengths, so no two breakers are alike. Each one rises quickly and draws back slowly.
+    const shape = ctx.createPeriodicWave(new Float32Array(4), new Float32Array([0, 1, .35, .12]));
+    const swell = keep(ctx.createWaveShaper());                          // turns the waves into 0..1, with long quiet troughs
+    swell.curve = Float32Array.from({ length: 257 }, (_, i) => (i / 256) ** 2);
+    [[.097, .62], [.061, .38]].forEach(([hz, amt]) => { const o = slow(hz); o.setPeriodicWave(shape); chain(o, gain(amt), swell); });
+    // The wave: louder and brighter as it breaks.
+    const wash = filter('lowpass', 420), washLevel = gain(.09);
+    chain(loop('pink', 9), wash, washLevel, out);
+    chain(swell, gain(1500), wash.frequency);
+    chain(swell, gain(.6), washLevel.gain);
+    // Foam hissing as the water draws back, a moment after the wave breaks.
+    const foamLevel = gain(0), late = keep(ctx.createDelay(3));
+    late.delayTime.value = 1.6;
+    chain(loop('white', 5), filter('highpass', 2500), filter('lowpass', 7000), foamLevel, out);
+    chain(swell, late, gain(.12), foamLevel.gain);
+    // The deep water underneath, always there.
+    const deep = gain(.14);
+    chain(loop('brown', 11), filter('lowpass', 220), deep, out);
+    chain(swell, gain(.1), deep.gain);
+  } else {
+    // Wind. Gusts are three slow waves that never line up the same way twice; a stronger gust is louder and whistles higher.
+    const gust = gain(1);
+    [[.043, .5], [.071, .3], [.127, .2]].forEach(([hz, amt]) => chain(slow(hz), gain(amt), gust));
+    // The howl: narrow bands of the noise ring, like wind through a gap. The second one wanders a little on its own.
+    const air = loop('pink', 9), wander = chain(slow(.19), gain(.25));
+    [[440, 18, 2], [700, 26, .9]].forEach(([hz, q, level], i) => {
+      const band = filter('bandpass', hz, q), g = gain(level);
+      chain(air, band, g, out);
+      chain(gust, gain(700), band.detune);
+      chain(gust, gain(level * .8), g.gain);
+      if (i) chain(wander, gain(300), band.detune);
+    });
+    // The body of the wind: a broad rush that swells with the gusts.
+    const rush = filter('lowpass', 600), rushLevel = gain(.28);
+    chain(air, rush, rushLevel, out);
+    chain(gust, gain(350), rush.frequency);
+    chain(gust, gain(.17), rushLevel.gain);
+  }
+  out.gain.value = 0;
+  out.gain.setTargetAtTime(1, ctx.currentTime, .6);                      // fades in over a couple of seconds
+  return { out, nodes };
+}
+
+function stopSound() {
+  playing = null;
+  if (!live) return;
+  const { out, nodes } = live;
+  live = null;
+  out.gain.setTargetAtTime(0, AC.currentTime, .1);                       // a short fade, so stopping doesn't click
+  setTimeout(() => nodes.forEach(n => { try { if (n.stop) n.stop(); n.disconnect(); } catch (e) { /* already stopped */ } }), 700);
 }
 ACT.sound = el => {
   const id = el.dataset.id, was = playing;
@@ -503,18 +746,9 @@ ACT.sound = el => {
     try {
       AC = AC || new (window.AudioContext || window.webkitAudioContext)();
       AC.resume();
-      const gain = AC.createGain(); gain.connect(AC.destination);
-      const src = noise(id !== 'rain');
-      if (id === 'rain') {
-        const hp = AC.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 900;
-        src.connect(hp); hp.connect(gain); gain.gain.value = .16; soundNodes.push(hp);
-      } else if (id === 'ocean') {
-        const lfo = AC.createOscillator(), depth = AC.createGain();
-        lfo.frequency.value = .11; depth.gain.value = .28; gain.gain.value = .34;
-        lfo.connect(depth); depth.connect(gain.gain); lfo.start();
-        src.connect(gain); soundNodes.push(lfo, depth);
-      } else { src.connect(gain); gain.gain.value = .5; }
-      src.start(); soundNodes.push(src, gain); playing = id;
+      live = buildSound(AC, id);
+      live.out.connect(AC.destination);
+      playing = id;
     } catch (err) { toast('Audio isn’t available here'); }
   }
   render(true);
