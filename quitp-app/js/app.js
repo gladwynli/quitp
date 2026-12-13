@@ -455,17 +455,20 @@ function profileScreen() {
   const d = streakDays();
   const row = (act, title, sub) => `<button class="item" data-act="${act}"><span class="item-tx"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${icon('chev', 18)}</button>`;
   const page = (href, title) => `<a class="item" href="${href}" target="_blank" rel="noopener"><span class="item-tx"><b>${title}</b></span>${icon('chev', 18)}</a>`;
+  const earned = ORBS.filter(o => d >= o.days).length;
+  /* A small header, then four blocks. On a phone they stack: why, orbs, account, about.
+     On desktop they are two columns: why + account on the left, orbs + about on the right. */
   return `
   <header class="topbar"><h2 class="title">Profile</h2></header>
-  <div class="prof-grid"><div class="prof-main">
-  ${memberCard(d)}
+  <div class="prof-head"><span class="avatar lg" style="--h:${avatarHue((ME && ME.username) || S.name || 'a')}">${esc((S.name || '?')[0].toUpperCase())}</span>
+    <div class="prof-id"><b>${esc(S.name)}</b><small>${d} day streak · Free since ${fmtDate(S.startAt)}</small></div></div>
+  <div class="prof-grid"><div class="prof-col">
+  <div class="prof-why">
   <h4 class="sect">My why</h4>
   <section class="card why" data-act="${S.reasons ? 'open-reasons' : 'edit-profile'}" ${TAP}><p>${S.reasons ? esc(S.reasons) : '<span class="muted">Tap to write down why you’re quitting. You’ll see it in the hard moments.</span>'}</p></section>
-  </div><div class="prof-side">
-  <div class="row between sect-row"><h4 class="sect">Your orbs</h4><button class="link" data-act="open-orbs">See all</button></div>
-  <div class="hscroll orbs">${ORBS.map(o => `<button class="orbcell ${d >= o.days ? '' : 'locked'}" data-act="open-orbs">${orbHTML(o, 62, 'still')}<b>${o.name}</b><small>${o.days ? o.days + (o.days === 1 ? ' day' : ' days') : 'Start'}</small></button>`).join('')}</div>
+  </div><div class="prof-acct">
   <h4 class="sect">Account</h4>
-  <div class="list">
+  <div class="list group">
     ${row('edit-profile', 'Your details', `${esc(S.name)}, ${esc(S.age)}`)}
     ${row('edit-username', 'Username', esc(ME ? ME.username : ''))}
     <div class="item"><span class="item-tx"><b>Signed in with Google</b><small>${esc(ME ? ME.email : '')} · only you can see this</small></span></div>
@@ -473,14 +476,19 @@ function profileScreen() {
     ${row('replay-onboarding', 'Retake the quiz', 'Update your goals and plan')}
     ${row('sign-out', 'Sign out', '')}
   </div>
+  </div></div><div class="prof-col">
+  <div class="prof-orbs">
+  <div class="row between sect-row"><h4 class="sect">Your orbs <span class="sect-n">${earned} of ${ORBS.length}</span></h4><button class="link" data-act="open-orbs">See all</button></div>
+  <div class="hscroll orbs">${ORBS.map(o => `<button class="orbcell ${d >= o.days ? '' : 'locked'}" data-act="open-orbs">${orbHTML(o, 62, 'still')}<b>${o.name}</b><small>${o.days ? o.days + (o.days === 1 ? ' day' : ' days') : 'Start'}</small></button>`).join('')}</div>
+  </div><div class="prof-about">
   <h4 class="sect">About</h4>
-  <div class="list">
+  <div class="list group">
     ${page('/privacy', 'Privacy')}
     ${page('/terms', 'Terms')}
     ${CONTACT_EMAIL ? `<a class="item" href="mailto:${esc(CONTACT_EMAIL)}"><span class="item-tx"><b>Contact</b><small>${esc(CONTACT_EMAIL)}</small></span>${icon('chev', 18)}</a>` : ''}
     <button class="item danger" data-act="delete-account"><span class="item-tx"><b>Delete my account</b><small>Removes your account and everything in it</small></span>${icon('x', 18)}</button>
   </div>
-  </div></div>
+  </div></div></div>
   <p class="foot muted sm">QUITP is a self-help tool, not medical advice.</p>`;
 }
 
