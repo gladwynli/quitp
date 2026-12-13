@@ -18,6 +18,7 @@ const TYPES = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.woff2': 'font/woff2',
+  '.mp3': 'audio/mpeg',
   '.ico': 'image/x-icon',
 };
 
@@ -28,8 +29,18 @@ for (const rule of JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'u
   for (const h of rule.headers) if (h.key.toLowerCase() !== 'cache-control') HEADERS[h.key] = h.value;
 }
 
-function send(res, status, file, buf) {
-  res.writeHead(status, { ...HEADERS, 'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+function send(req, res, status, file, buf) {
+  const head = { ...HEADERS, 'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store', 'Accept-Ranges': 'bytes' };
+  /* A part of a file when a part is asked for, as the host does: audio can't be skipped through without it, and Safari won't play it at all. */
+  const part = status === 200 && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  if (part && (part[1] || part[2])) {
+    const from = part[1] ? Number(part[1]) : Math.max(0, buf.length - Number(part[2]));
+    const to = part[1] && part[2] ? Math.min(Number(part[2]), buf.length - 1) : buf.length - 1;
+    if (from > to) { res.writeHead(416, { 'Content-Range': `bytes */${buf.length}` }); return res.end(); }
+    res.writeHead(206, { ...head, 'Content-Range': `bytes ${from}-${to}/${buf.length}` });
+    return res.end(buf.subarray(from, to + 1));
+  }
+  res.writeHead(status, head);
   res.end(buf);
 }
 
@@ -45,8 +56,8 @@ http.createServer((req, res) => {
   const tries = path.extname(file) ? [file] : [file, file + '.html'];
   const next = () => {
     const f = tries.shift();
-    if (!f) return fs.readFile(path.join(ROOT, '404.html'), (err, buf) => err ? (res.writeHead(404, { 'Content-Type': 'text/plain' }), res.end('Not found')) : send(res, 404, '404.html', buf));
-    fs.readFile(f, (err, buf) => err ? next() : send(res, 200, f, buf));
+    if (!f) return fs.readFile(path.join(ROOT, '404.html'), (err, buf) => err ? (res.writeHead(404, { 'Content-Type': 'text/plain' }), res.end('Not found')) : send(req, res, 404, '404.html', buf));
+    fs.readFile(f, (err, buf) => err ? next() : send(req, res, 200, f, buf));
   };
   next();
 }).listen(PORT, '127.0.0.1', () => {

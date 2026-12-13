@@ -432,27 +432,127 @@ ACT['open-reasons'] = () => {
 };
 
 /* ---------- lessons ---------- */
+/* A lesson is read one card at a time. Next, or a tap on the card, moves on; the round button, or a tap on the
+   card's left edge, goes back. One card puts a question first and gives the study's answer on the next tap, and
+   the last card is the thing to do. READING is the lesson that is open: which card it is on, and whether that
+   question has been answered yet. */
+let READING = null;
+
 ACT['open-lesson'] = el => {
   const l = LESSONS.find(x => x.id === el.dataset.id);
   if (!l) return;
-  openPage(() => {
-    const done = S.lessonsDone.includes(l.id);
-    return `${pageHead('Lesson')}
-    <div class="page-body reader">
-      <div class="reader-art" style="--h:${l.hue}">${icon(LESSON_ICONS[l.cat] || 'book', 40)}</div>
-      <span class="tag">${l.cat} · ${l.min} min read</span>
-      <h1>${l.title}</h1>
-      ${l.body.map(p => `<p>${p}</p>`).join('')}
-      <aside class="reader-do"><span class="tag">Do this</span><p>${l.todo}</p></aside>
-      <div class="reader-src"><span class="tag">Sources</span>${l.src.map(x => `<p>${x}</p>`).join('')}</div>
-      <button class="btn ${done ? 'ghost' : 'violet'}" data-act="lesson-done" data-id="${l.id}">${done ? 'Completed ✓' : 'Mark as complete'}</button>
-    </div>`;
-  });
+  const R = READING = { l, at: 0, told: false, on: false, turn: 0, move: '' };
+  R.page = openPage(() => lessonHTML(R), 'lesson-page');
+  R.page.style.setProperty('--h', l.hue);
+  R.page._onclose = () => { hush(); if (READING === R) READING = null; };
+  if (canSpeak) speechSynthesis.getVoices();          // starts the device's list of voices loading, in case Listen has to fall back on one
+};
+
+function lessonHTML(R) {
+  const { l, at, on } = R, c = l.cards[at], n = l.cards.length + 1;
+  const asking = c && c.ask && !R.told, done = S.lessonsDone.includes(l.id);
+  let card;
+  if (!c) card = `<span class="lc-kicker">Do this</span><h1>${l.todo}</h1>
+        <div class="lc-src"><span class="tag">Sources</span>${l.src.map(x => `<p>${x}</p>`).join('')}</div>`;
+  else if (asking) card = `<p>${c.setup}</p><h1>${c.ask}</h1>`;
+  else card = `${c.ask ? `<p class="lc-asked">${c.ask}</p>`
+    : at ? '' : `<span class="lc-kicker">${l.title}</span>`}<h1>${c.h}</h1><p>${c.p}</p>`;
+  return `<header class="page-head lc-head">
+      <button class="iconbtn" data-act="close" aria-label="Close lesson">${icon('x')}</button>
+      <span class="lc-dots" role="img" aria-label="Card ${at + 1} of ${n}">${Array.from({ length: n }, (_, i) => `<i class="${i < at ? 'done' : i === at ? 'now' : ''}"></i>`).join('')}</span>
+      <button class="lc-listen ${on ? 'on' : ''}" data-act="lesson-listen" aria-pressed="${on}">${icon(on ? 'pause' : 'sound', 18)}${on ? 'Pause' : 'Listen'}</button>
+    </header>
+    <div class="lc-stage" data-act="lesson-tap"><div class="lc-card ${R.move}" aria-live="polite">${card}</div></div>
+    <footer class="lc-foot">
+      ${at ? `<button class="lc-back" data-act="lesson-back" aria-label="Previous card">${icon('back')}</button>` : ''}
+      ${!c ? `<button class="btn ${done ? 'ghost' : 'violet'}" data-act="lesson-done" data-id="${l.id}">${done ? 'Done' : 'Finish lesson'}</button>`
+    : '<button class="btn violet" data-act="lesson-next">Next</button>'}
+    </footer>`;
+}
+
+/* Redraws the open lesson after something in it changed. The keyboard keeps its place, and with Listen on the card is read aloud. */
+function lessonShow(move = '') {
+  const R = READING, held = R.page.contains(document.activeElement) && document.activeElement.dataset.act;
+  R.move = move; R.page._render(); R.move = '';
+  if (held) ($(`[data-act="${held}"]`, R.page) || $('.lc-foot .btn', R.page) || R.page).focus({ preventScroll: true });
+  if (R.on) lessonRead();
+}
+/* One card on (1) or back (-1). The question and its answer share a card: going on from the question shows the answer, going back from the answer shows the question. */
+function lessonStep(dir) {
+  const R = READING, c = R && R.l.cards[R.at];
+  if (!R) return;
+  if (c && c.ask && R.told !== dir > 0) { R.told = dir > 0; return lessonShow(dir > 0 ? 'up' : 'rev'); }
+  const to = R.at + dir;
+  if (to < 0 || to > R.l.cards.length) return;
+  R.at = to;
+  lessonShow(dir > 0 ? 'fwd' : 'rev');
+}
+ACT['lesson-next'] = () => lessonStep(1);
+ACT['lesson-back'] = () => lessonStep(-1);
+ACT['lesson-tap'] = (el, e) => {
+  if (String(getSelection())) return;                 // text was being selected, not tapped
+  const box = el.getBoundingClientRect();
+  lessonStep(e.clientX - box.left < box.width * .28 ? -1 : 1);
 };
 ACT['lesson-done'] = el => {
   if (!S.lessonsDone.includes(el.dataset.id)) S.lessonsDone.push(el.dataset.id);
-  markTodo('lesson'); refreshOverlays(); render(true); toast('Lesson complete');
+  markTodo('lesson'); closeOverlay(el.closest('.ov')); render(true); toast('Lesson complete');
 };
+/* Arrow keys turn the cards while the lesson is the top thing on screen. */
+document.addEventListener('keydown', e => {
+  if (!READING || topOverlay() !== READING.page) return;
+  if (e.key === 'ArrowRight') lessonStep(1);
+  else if (e.key === 'ArrowLeft') lessonStep(-1);
+});
+
+/* Listen plays the lesson's narration and turns the cards as it goes. Every card has its own recorded clip in
+   audio/lessons, and the card with the question has a second one for its answer (see lessonClip in data.js). */
+function lessonRead() {
+  const R = READING, turn = ++R.turn;
+  const { name, text } = lessonClip(R.l, R.at, R.told);
+  const live = () => READING === R && R.turn === turn && R.on;      // still open, still on this card, still listening
+  const next = () => setTimeout(() => {
+    if (!live()) return;
+    if (R.at < R.l.cards.length) lessonStep(1); else { R.on = false; lessonShow(); }
+  }, 450);
+  const a = R.clip = R.clip || new Audio();
+  hush();
+  a.onended = next;
+  a.onerror = () => { if (live()) lessonSpeak(text, next, live); };
+  if (a.dataset.name !== name) { a.dataset.name = name; a.src = `audio/lessons/${name}.mp3`; }
+  else if (a.error) return lessonSpeak(text, next, live);
+  else if (a.ended) a.currentTime = 0;                               // otherwise it was paused part-way, and carries on from there
+  a.play().catch(err => { if (err.name === 'NotAllowedError' && live()) lessonQuiet(); });
+}
+function hush() {
+  if (READING && READING.clip) READING.clip.pause();
+  if (canSpeak) speechSynthesis.cancel();
+}
+function lessonQuiet() { READING.on = false; lessonShow(); toast('Couldn’t play this lesson'); }
+
+/* If a clip won't load, the device's own voice reads that card instead, a sentence at a time (some browsers cut a
+   long passage off part-way through). The voice is the one the device is set to, if that speaks English. Otherwise a
+   British one is asked for, the lessons being written in British English; asking a Mac for American English by
+   language alone can get one of its joke voices. */
+const canSpeak = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+function lessonSpeak(text, next, live) {
+  if (!canSpeak) return lessonQuiet();
+  const own = speechSynthesis.getVoices().find(v => v.default), voice = own && /^en/i.test(own.lang) ? own : null;
+  READING.said = text.match(/[^.!?]+[.!?]+[”’)]*\s*|[^.!?]+$/g).map(s => new SpeechSynthesisUtterance(s.trim()));     // kept, so they aren't thrown away mid-speech
+  READING.said.forEach((u, i, all) => {
+    u.voice = voice; u.lang = voice ? voice.lang : 'en-GB'; u.rate = .95;
+    u.onerror = ev => { if (live() && ev.error !== 'interrupted' && ev.error !== 'canceled') lessonQuiet(); };
+    if (i === all.length - 1) u.onend = next;
+    speechSynthesis.speak(u);
+  });
+}
+ACT['lesson-listen'] = () => {
+  const R = READING;
+  R.on = !R.on;
+  if (!R.on) { R.turn++; hush(); }
+  lessonShow();
+};
+window.addEventListener('pagehide', hush);
 
 /* ---------- community posts ---------- */
 let COMMENTS_FOR = {};          // postId -> comments array (null while loading)

@@ -77,6 +77,8 @@ const ICONS = {
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>',
   send: '<path d="M4 12 20 4l-6 16-3-7z"/>',
   spark: '<path d="M10 4 11.800 9.200 17 11l-5.200 1.800L10 18l-1.800-5.200L3 11l5.200-1.800z"/><path d="M18.500 3v4M16.500 5h4M19 16v3M17.500 17.500h3"/>',
+  sound: '<path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4z"/><path d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>',
+  pause: '<path d="M8.500 5v14M15.500 5v14"/>',
 };
 /* For a card that is tapped like a button but isn't one: reachable by keyboard and announced as a button. */
 const TAP = 'role="button" tabindex="0"';
