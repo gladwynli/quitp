@@ -364,10 +364,11 @@ function challengeScreen() {
 /* Card colour for each breathing exercise (hue in degrees). */
 const BREATH_HUES = { calm: 172, box: 262, surf: 212 };
 
+/* Each kind of thing has its own shape: breathing is cards with an orb, lessons are rows with a square symbol, sounds are round players. */
 function libraryScreen() {
   const next = LESSONS.find(l => !S.lessonsDone.includes(l.id)) || LESSONS[0];
   return `
-  <header class="topbar"><h2 class="title">Library</h2><span class="muted sm">${S.lessonsDone.length}/${LESSONS.length} lessons</span></header>
+  <header class="topbar"><h2 class="title">Library</h2></header>
   <h4 class="sect first">Breathe</h4>
   <div class="breaths">${EXERCISES.map(x => {
     const cycle = x.phases.reduce((n, ph) => n + ph[1], 0), mins = Math.round(x.total / 30) / 2;   // to the nearest half minute
@@ -379,20 +380,27 @@ function libraryScreen() {
       <span class="breath-go">${icon('play', 14)} Start</span>
     </button>`;
   }).join('')}</div>
-  <h4 class="sect">Lessons</h4>
+  <div class="row between sect-row lib-head"><h4 class="sect">Lessons</h4><span class="lib-prog"><span class="bar thin"><i style="width:${S.lessonsDone.length / LESSONS.length * 100}%"></i></span><span class="muted sm">${S.lessonsDone.length} of ${LESSONS.length} read</span></span></div>
   <section class="feature" data-act="open-lesson" data-id="${next.id}" style="--h:${next.hue}" ${TAP}>
-    <span class="tag">Up next · ${next.min} min</span>
-    <h3>${next.title}</h3>
+    <span class="feature-ic">${icon(LESSON_ICONS[next.cat] || 'book', 34)}</span>
+    <div class="feature-tx"><span class="tag">${S.lessonsDone.includes(next.id) ? 'Read again' : 'Up next'} · ${next.cat} · ${next.min} min</span><h3>${next.title}</h3></div>
     <span class="feature-go">${icon('play', 16)} Start lesson</span>
   </section>
-  <div class="hscroll lessons">${LESSONS.map(l => {
+  <div class="lessons">${LESSONS.map(l => {
     const read = S.lessonsDone.includes(l.id);
     return `<button class="lesson ${read ? 'read' : ''}" data-act="open-lesson" data-id="${l.id}" style="--h:${l.hue}">
-    <span class="lesson-art">${icon(LESSON_ICONS[l.cat] || 'book', 26)}${read ? `<i class="lesson-read">${icon('check', 13)}</i>` : ''}</span>
-    <span class="tag">${l.cat} · ${read ? 'Read' : l.min + ' min'}</span><b>${l.title}</b></button>`;
+    <span class="lesson-ic">${icon(LESSON_ICONS[l.cat] || 'book', 28)}</span>
+    <span class="lesson-tx"><span class="tag">${l.cat} · ${read ? 'Read' : l.min + ' min'}</span><b>${l.title}</b></span>
+    <span class="lesson-go">${icon(read ? 'check' : 'chev', read ? 14 : 18)}</span></button>`;
   }).join('')}</div>
   <h4 class="sect">Sounds</h4>
-  <div class="list sounds">${SOUNDS.map(x => `<button class="item ${playing === x.id ? 'playing' : ''}" data-act="sound" data-id="${x.id}"><span class="item-ic cyan">${icon('wave')}</span><span class="item-tx"><b>${x.name}</b><small>${playing === x.id ? 'Playing — tap to stop' : x.sub}</small></span>${icon(playing === x.id ? 'x' : 'play', 18)}</button>`).join('')}</div>`;
+  <div class="sounds">${SOUNDS.map(x => {
+    const on = playing === x.id;
+    return `<button class="sound ${on ? 'playing' : ''}" data-act="sound" data-id="${x.id}">
+    <span class="sound-ic">${icon(on ? 'x' : 'play', 20)}</span>
+    <span class="item-tx"><b>${x.name}</b><small>${on ? 'Playing — tap to stop' : x.sub}</small></span>
+    <span class="sound-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>`;
+  }).join('')}</div>`;
 }
 
 /* Community data comes from the server; it is not part of S. */

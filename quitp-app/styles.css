@@ -250,17 +250,8 @@ a.item { color: inherit; text-decoration: none; }
 .mood-line { font-family: var(--round); font-weight: 700; }
 
 /* ---------- library ---------- */
-.feature { display: grid; gap: 10px; padding: 22px 18px; border-radius: 24px; cursor: pointer; min-height: 170px; align-content: end;
-  background: radial-gradient(240px 160px at 85% 10%, hsl(var(--h) 90% 70% / .8), transparent 70%), linear-gradient(140deg, hsl(var(--h) 70% 36%), hsl(calc(var(--h) + 40) 60% 16%)); }
-.feature h3 { font-family: var(--round); font-weight: 800; font-size: 26px; line-height: 1.15; }
-.feature-go { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; background: rgba(0, 0, 0, .3); padding: 8px 14px; border-radius: 99px; width: fit-content; }
+/* The Library's own cards are further down, under "Library: breathing cards". */
 .hscroll { display: flex; gap: 10px; overflow-x: auto; margin: 0 calc(var(--pad) * -1); padding: 2px var(--pad) 6px; scroll-snap-type: x proximity; scrollbar-width: none; }
-.lesson { flex: none; width: 164px; padding: 12px; border-radius: 18px; border: 1px solid var(--line); display: grid; gap: 7px; scroll-snap-align: start; align-content: start; }
-.lesson-art { position: relative; height: 84px; border-radius: 12px; display: grid; place-items: center; background: linear-gradient(140deg, hsl(var(--h) 72% 48%), hsl(calc(var(--h) + 45) 65% 22%)); }
-.lesson-read { position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--green); color: #05130c; }
-.lesson.read b { color: var(--muted); }
-.lesson .tag { font-size: 10.5px; color: var(--muted); }
-.lesson b { font-weight: 600; line-height: 1.25; }
 
 /* ---------- community ---------- */
 .cstats { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 18px; padding: 12px 6px; text-align: center; }
@@ -548,11 +539,6 @@ button.trail-node:focus-visible { outline: 2px solid #fff; outline-offset: 2px; 
   .home-side .nextorb-tx { gap: 12px; }
 
 
-  .feature { min-height: 220px; padding: 30px; }
-  .feature h3 { font-size: 34px; }
-  .s-library .hscroll { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 0; padding: 0; overflow: visible; }
-  .lesson { width: auto; }
-  .lesson-art { height: 110px; }
 
   .comm-grid { display: grid; grid-template-columns: 1fr 320px; gap: 32px; align-items: start; }
   .comm-side { position: sticky; top: 0; }
@@ -660,7 +646,6 @@ button.trail-node:focus-visible { outline: 2px solid #fff; outline-offset: 2px; 
   .hero-big { font-size: 56px; }
   .prof-grid { gap: 0 24px; }
   .comm-grid { grid-template-columns: 1fr 270px; gap: 20px; }
-  .s-library .hscroll { grid-template-columns: repeat(3, 1fr); }
   .s-profile .hscroll.orbs { grid-template-columns: repeat(4, 1fr); }
   .ob-wrap { grid-template-columns: 232px minmax(0, 1fr); }
   .ob-side { padding-inline: 18px; }
@@ -890,7 +875,7 @@ button.trail-node:focus-visible { outline: 2px solid #fff; outline-offset: 2px; 
 .breaths::-webkit-scrollbar { display: none; }
 .breath { position: relative; flex: none; width: 236px; min-height: 196px; padding: 18px; border-radius: 24px; overflow: hidden; scroll-snap-align: start;
   display: grid; align-content: end; justify-items: start; gap: 4px; text-align: left;
-  background: radial-gradient(130% 110% at 100% 0, hsl(var(--h) 80% 46% / .5), transparent 62%), linear-gradient(160deg, hsl(var(--h) 55% 20%), hsl(calc(var(--h) + 30) 50% 9%));
+  background: hsl(var(--h) 52% 17%);
   border: 1px solid hsl(var(--h) 70% 62% / .28); }
 .breath .tag { font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: hsl(var(--h) 90% 82%); }
 .breath b { font-family: var(--round); font-weight: 800; font-size: 21px; line-height: 1.15; }
@@ -913,10 +898,91 @@ button.trail-node:focus-visible { outline: 2px solid #fff; outline-offset: 2px; 
   .breath-orb i:nth-child(2) { inset: 19px; }
   .breath-orb i:nth-child(3) { inset: 38px; }
   .breath b { font-size: 24px; }
-  .s-library .list.sounds { grid-template-columns: repeat(3, 1fr); gap: 14px; }
 }
-.hscroll.lessons { margin-top: 12px; }
-@media (min-width: 900px) { .s-library .hscroll.lessons { margin-top: 14px; } }
+/* On a phone all three sit side by side as tiles: orb, name, minutes. */
+@media (max-width: 699.98px) {
+  .breaths { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; overflow: visible; }
+  .breath { width: auto; min-height: 0; padding: 16px 8px 14px; border-radius: 20px; grid-template-rows: auto 1fr auto; align-content: start; justify-items: center; gap: 6px; text-align: center; }
+  .breath-orb { position: relative; top: auto; right: auto; width: 64px; height: 64px; margin-bottom: 4px; }
+  .breath-orb i:nth-child(2) { inset: 11px; }
+  .breath-orb i:nth-child(3) { inset: 21px; }
+  .breath b { font-size: 16px; align-self: center; }
+  .breath .tag { order: 3; font-size: 12px; letter-spacing: .4px; }
+  .breath small, .breath-go { display: none; }
+}
+
+/* ---------- Library: lessons and sounds ---------- */
+.s-library .sect { margin-top: 28px; }
+.s-library .sect.first { margin-top: 4px; }
+.s-library .lib-head .sect { margin-top: 0; }
+.lib-head { margin-top: 28px; }
+.lib-prog { display: flex; align-items: center; gap: 10px; }
+.lib-prog .bar { width: 90px; }
+.lib-prog .bar i { background: var(--violet2); }
+
+/* Colour here is flat, and there is little of it: one per breathing card, one per lesson topic, one for sounds. */
+/* Up next: one banner in the lesson's topic colour, with its topic symbol */
+.feature { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 14px; align-items: start; padding: 18px; border-radius: 24px; cursor: pointer; margin-bottom: 14px;
+  background: hsl(var(--h) 60% 32%); }
+.feature-ic { grid-column: 2; grid-row: 1; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .18); border: 1px solid rgba(255, 255, 255, .3); }
+.feature-tx { grid-column: 1; grid-row: 1; display: grid; gap: 6px; align-content: start; }
+.feature .tag { letter-spacing: .8px; }
+.feature h3 { font-size: 24px; line-height: 1.15; }
+.feature-go { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: 8px; width: fit-content; padding: 10px 18px; border-radius: 99px; background: #fff; color: #111; font-weight: 700; }
+@media (min-width: 700px) {
+  .feature { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 22px; padding: 26px 30px; min-height: 132px; }
+  .feature-ic { grid-column: 1; width: 78px; height: 78px; }
+  .feature-tx { grid-column: 2; }
+  .feature h3 { font-size: 30px; }
+  .feature-go { grid-column: 3; grid-row: 1; padding: 13px 24px; font-size: 16px; }
+}
+
+/* Lessons: roomy plain rows; the only colour is the square topic icon */
+.lessons { display: grid; gap: 12px; }
+.lesson { display: flex; align-items: center; gap: 16px; padding: 14px 18px 14px 14px; border-radius: 22px; min-height: 88px; text-align: left; border: 1px solid var(--line); }
+.lesson-ic { flex: none; width: 60px; height: 60px; border-radius: 18px; display: grid; place-items: center; color: #fff; background: hsl(var(--h) 60% 46%); }
+.lesson-tx { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.lesson .tag { font-size: 11px; letter-spacing: .9px; color: var(--muted); }
+.lesson b { font-family: var(--round); font-weight: 800; font-size: 17px; line-height: 1.25; }
+.lesson.read b { color: rgba(255, 255, 255, .72); }
+.lesson-go { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .1); color: rgba(255, 255, 255, .8); }
+.lesson.read .lesson-go { background: var(--green); color: #05130c; }
+
+/* Sounds: round players, all in the one sound colour; the bars move while a sound plays */
+.sounds { display: grid; gap: 10px; }
+.sound { display: flex; align-items: center; gap: 14px; padding: 10px 24px 10px 10px; border-radius: 99px; min-height: 76px; text-align: left; border: 1px solid var(--line);
+  background: linear-gradient(var(--card), var(--card)), var(--surface, transparent); }   /* the same flat surface as the other cards */
+.sound-ic { flex: none; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: hsl(190 62% 38%); }
+.sound b { font-family: var(--round); font-weight: 800; font-size: 17px; }
+.sound small { color: rgba(255, 255, 255, .7); }
+.sound.playing { border-color: var(--cyan); }
+.sound-eq { flex: none; display: flex; align-items: center; gap: 3px; height: 28px; opacity: .6; }
+.sound-eq i { width: 3px; height: 100%; border-radius: 2px; background: var(--cyan); transform: scaleY(.35); }
+.sound-eq i:nth-child(2) { transform: scaleY(.7); }
+.sound-eq i:nth-child(3) { transform: scaleY(1); }
+.sound-eq i:nth-child(4) { transform: scaleY(.55); }
+.sound.playing .sound-eq { opacity: 1; }
+.sound.playing .sound-eq i { animation: sound-eq .9s ease-in-out infinite; }
+.sound.playing .sound-eq i:nth-child(2) { animation-delay: -.3s; }
+.sound.playing .sound-eq i:nth-child(3) { animation-delay: -.6s; }
+.sound.playing .sound-eq i:nth-child(4) { animation-delay: -.15s; }
+.sound.playing .sound-eq i:nth-child(5) { animation-delay: -.45s; }
+@keyframes sound-eq { 0%, 100% { transform: scaleY(.3); } 50% { transform: scaleY(1); } }
+@media (hover: hover) {
+  .lesson, .sound { transition: transform .15s, border-color .15s; }
+  .lesson:hover, .sound:hover { transform: translateY(-2px); border-color: rgba(255, 255, 255, .26); }
+}
+@media (min-width: 900px) {
+  .lesson { min-height: 96px; padding: 16px 22px 16px 16px; gap: 18px; }
+  .lesson-ic { width: 64px; height: 64px; }
+  .lesson b { font-size: 18px; }
+}
+/* Side by side only once the columns are wide enough to hold a title on one or two lines. */
+@media (min-width: 1100px) {
+  .lessons { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .sounds { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+}
+@media (min-width: 1100px) and (max-width: 1279.98px) { .sound-eq { display: none; } }
 
 
 /* ---------- breathing: the orb ---------- */
@@ -966,8 +1032,6 @@ button.trail-node:focus-visible { outline: 2px solid #fff; outline-offset: 2px; 
 
 /* ---------- tablet: the column is narrower than the screen, so rows that scroll sideways on a phone become grids ---------- */
 @media (min-width: 700px) and (max-width: 899.98px) {
-  .s-library .hscroll.lessons { display: grid; grid-template-columns: repeat(4, 1fr); margin: 12px 0 0; padding: 0; overflow: visible; }
-  .s-library .lesson { width: auto; }
   .breaths { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; padding: 0; overflow: visible; }
   .breath { width: auto; }
   .s-profile .hscroll.orbs { display: grid; grid-template-columns: repeat(6, 1fr); margin: 0; padding: 0; overflow: visible; }
