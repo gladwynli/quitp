@@ -1088,3 +1088,5 @@ button.trail-node:focus-visible { outline: 2px solid #fff; outline-offset: 2px; 
 @media (min-width: 900px) {
   .ov.full.cele .display.xl { font-size: 84px; }
 }
+.auth-or { display: flex; align-items: center; gap: 12px; width: 100%; margin: 2px 0; }
+.auth-or::before, .auth-or::after { content: ''; flex: 1; height: 1px; background: rgba(255, 255, 255, .14); }

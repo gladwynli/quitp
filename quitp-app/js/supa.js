@@ -17,6 +17,11 @@ const DB = (() => {
     async signInGoogle() {
       must(await client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } }));
     },
+    /* → true when signed in straight away, false when Supabase wants the email confirmed first. */
+    async signUpEmail(email, password) {
+      return !!must(await client.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } })).session;
+    },
+    async signInEmail(email, password) { must(await client.auth.signInWithPassword({ email, password })); },
     async signOut() { must(await client.auth.signOut()); },
 
     /* → { profile, state, version } or null when the user has no profile yet. */

@@ -1,7 +1,8 @@
 'use strict';
-/* Onboarding: welcome → quiz → about you → score → symptoms → how it works → what you get → goals →
-   commitment signature → plan. Sign-in comes next (see auth.js). Once payments are switched on, a paywall
-   step follows the plan and is paid with Stripe after sign-in (see billing.js). */
+/* Onboarding: welcome → quiz → about you → [sign up, for someone signed out] → score → symptoms → how it works →
+   what you get → goals → commitment signature → plan → paywall (billing.js, once payments are on).
+   The sign-up screen sits where the score would show ("Sign up to see your results"): the answers so far wait in
+   sessionStorage (auth.js) and onboarding resumes at the score once the account exists. */
 
 let OB = null;
 
@@ -10,6 +11,21 @@ function startOnboarding() {
   OB = { i: 0, answers: [], name: S.name, age: S.age, cleanDays: 0, symptoms: new Set(S.symptoms), goals: new Set(S.goals), plan: validPlan(S.plan), signed: false, timers: [] };
   OB.el = openOverlay('', 'full ob');
   OB.el._onclose = () => OB && OB.timers.forEach(clearTimeout);
+  obRender();
+}
+
+/* Signed out and the quiz part is done: keep the answers, ask for an account, and carry on from `resume` after it. */
+function askSignUp(resume) {
+  writePending({ ...obAnswers(), resume, quiz: OB.answers });
+  OB.timers.forEach(clearTimeout); OB = null;
+  showSignIn(resume === 'result' ? 'results' : undefined);
+}
+
+/* Back after sign-up (auth.js finishSignup): pick up onboarding where askSignUp left it. */
+function resumeOnboarding(p) {
+  startOnboarding();
+  Object.assign(OB, { answers: p.quiz || [], name: p.name, age: p.age, cleanDays: p.cleanDays || 0, symptoms: new Set(p.symptoms), goals: new Set(p.goals), plan: validPlan(p.plan), firstRun: true });
+  OB.i = OB.floor = Math.max(0, stepAt(p.resume));
   obRender();
 }
 
@@ -50,13 +66,13 @@ function obShell(inner, { bar = null, skip = false, cls = '', foot = '' } = {}) 
   return `<div class="ob-wrap ${cls}">
     ${obSide()}
     <header class="ob-head">
-      ${OB.i > 0 ? `<button class="iconbtn mob-only" data-act="ob-back" aria-label="Back">${icon('back')}</button>` : '<span class="iconbtn ghosted mob-only"></span>'}
+      ${OB.i > (OB.floor || 0) ? `<button class="iconbtn mob-only" data-act="ob-back" aria-label="Back">${icon('back')}</button>` : '<span class="iconbtn ghosted mob-only"></span>'}
       ${bar != null ? `<div class="bar thin ob-bar"><i style="width:${bar}%"></i></div>` : '<span class="logo sm mob-only">Untempted</span>'}
       ${skip ? `<button class="link" data-act="${skip}">Skip</button>` : '<span class="iconbtn ghosted mob-only"></span>'}
     </header>
     <div class="ob-body"><div class="ob-in">${inner}</div></div>
     <footer class="ob-foot ${foot ? '' : 'empty'}">
-      <button class="btn ghost ob-backbtn desk-only" data-act="ob-back"${OB.i > 0 ? '' : ' disabled'}>Back</button>
+      <button class="btn ghost ob-backbtn desk-only" data-act="ob-back"${OB.i > (OB.floor || 0) ? '' : ' disabled'}>Back</button>
       <div class="ob-acts">${foot}</div>
     </footer>
   </div>`;
@@ -181,19 +197,9 @@ const OB_STEPS = [
       <div class="ob-art stretch"><div class="list plan-list">
         ${[['target', 'The 30-day challenge, one stage at a time'], ['hand', 'A pledge every morning'], ['alert', 'The Panic Button for the hard minutes'], ['leaf', 'One breathing session a day']].map(([ic, t]) => `<div class="item"><span class="item-ic violet">${icon(ic)}</span><span class="item-tx"><b>${t}</b></span></div>`).join('')}
       </div></div>
-    </div>`, { foot: PAYMENTS_LIVE ? obBtn('Become a member') : obBtn(ME ? 'Save my plan' : 'Start my 30 days', 'violet', 'ob-finish') });
+    </div>`, { foot: obBtn(ME ? 'Save my plan' : 'Start my 30 days', 'violet', 'ob-finish') });
   }),
 
-  /* The paywall: only once payments are switched on (config.js). The plan picked here is paid for with Stripe after sign-in. */
-  ...(PAYMENTS_LIVE ? [step('pay', () => obShell(`<div class="ob-split">
-      <div class="ob-art"><div class="tilt small">${memberCard(0)}</div></div>
-      <div class="ob-copy">
-      <h1 class="display center">Become a member</h1>
-      <ul class="paylist">${['The 30-day challenge, stage by stage', 'Live streak timer and orbs', 'Panic Button and breathing', 'Lessons, journal and Unwrapped'].map(t => `<li>${icon('check', 16)}${t}</li>`).join('')}</ul>
-      ${plansHTML(OB.plan, 'ob-plan')}
-      </div>
-    </div>`,
-    { cls: 'pay', foot: obBtn('Continue', 'violet', 'ob-finish') + '<p class="muted sm center">Next you’ll sign in, then pay securely with Stripe.</p>' }))] : []),
 ];
 
 function obRender() {
@@ -216,7 +222,7 @@ function runCalc() {
     ring.setAttribute('stroke-dashoffset', c * (1 - p / 100));
     pct.textContent = Math.round(p) + '%';
     msg.textContent = msgs[p < 55 ? 0 : 1];
-    OB.timers.push(setTimeout(p >= 100 ? () => { OB.i++; obRender(); } : fill, p >= 100 ? 450 : 100));
+    OB.timers.push(setTimeout(p >= 100 ? () => { if (!ME) return askSignUp('result'); OB.i++; obRender(); } : fill, p >= 100 ? 450 : 100));
   };
   fill();
 }
@@ -232,7 +238,8 @@ function initSig() {
   ['pointerup', 'pointercancel'].forEach(ev => c.addEventListener(ev, () => { down = false; }));
 }
 
-function finishOnboarding() {
+/* Everything onboarding has learned so far, in the shape auth.js saves. */
+function obAnswers() {
   const habit = {};
   let source = S.source;
   QUIZ.forEach((q, qi) => {
@@ -247,6 +254,11 @@ function finishOnboarding() {
     symptoms: [...OB.symptoms], goals: [...OB.goals], plan: OB.plan,
     score: obScore(), source,
   };
+  return answers;
+}
+
+function finishOnboarding() {
+  const answers = { ...obAnswers(), firstRun: !!OB.firstRun };
   OB.timers.forEach(clearTimeout); OB = null;
   afterOnboarding(answers);
 }
@@ -254,6 +266,7 @@ function finishOnboarding() {
 Object.assign(ACT, {
   'ob-next': () => { if (OB.i < OB_STEPS.length - 1) { OB.i++; obRender(); } },
   'ob-back': () => {
+    if (OB.i <= (OB.floor || 0)) return;                            // just signed up: the quiz before this is done
     const at = OB_STEPS[OB.i].id;
     if (at === 'result' || (at === 'symptoms' && obScore() == null)) OB.i = stepAt('about');   // don't replay the loading screen, or show a result that doesn't exist
     else OB.i = Math.max(0, OB.i - 1);
@@ -274,14 +287,16 @@ Object.assign(ACT, {
     const clean = $('#obClean', OB.el);
     OB.cleanDays = clean ? Math.max(0, Math.min(365, Math.floor(+clean.value) || 0)) : 0;
     OB.age = age;
-    OB.i = obScore() == null ? stepAt('symptoms') : OB.i + 1;       // quiz skipped: there is no result to show
+    if (obScore() == null) {                                         // quiz skipped: there is no result to show
+      if (!ME) return askSignUp('symptoms');
+      OB.i = stepAt('symptoms');
+    } else OB.i++;
     obRender();
   },
   'ob-symptom': el => { const v = el.dataset.v; OB.symptoms.has(v) ? OB.symptoms.delete(v) : OB.symptoms.add(v); el.setAttribute('aria-pressed', el.classList.toggle('on')); },
   'ob-goal': el => { const v = +el.dataset.v; OB.goals.has(v) ? OB.goals.delete(v) : OB.goals.add(v); el.setAttribute('aria-pressed', el.classList.toggle('on')); },
   'ob-sig-clear': () => { const c = $('#sig', OB.el); c.getContext('2d').clearRect(0, 0, c.width, c.height); OB.signed = false; },
   'ob-sign': () => { if (!OB.signed) return toast('Sign in the box to continue'); OB.i++; obRender(); },
-  'ob-plan': el => { OB.plan = el.dataset.v; $$('.plan', OB.el).forEach(b => b.classList.toggle('on', b === el)); },
   'ob-finish': () => finishOnboarding(),
 });
 

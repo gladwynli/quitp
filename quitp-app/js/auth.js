@@ -1,6 +1,6 @@
 'use strict';
 /* Accounts: sign-in screen, username screen, loading the signed-in user's data and keeping it saved.
-   Flow: quiz (signed out) → Google → pick a username → profile created → home. */
+   Flow: quiz (signed out) → Google or email + password → pick a username → profile created → score and the rest of onboarding → paywall → home. */
 
 let ME = null;                 // { id, email, username, startSet, member? } once signed in with a profile (sync.js makeMe)
 const PENDING_KEY = 'quitp.pending';
@@ -43,15 +43,61 @@ function authShell(inner) {
   return `<div class="auth-wrap"><div class="logo">Untempted</div><div class="auth-card center-col">${inner}</div></div>`;
 }
 
-function showSignIn(reason) {
+/* reason 'returning' opens on "Sign in"; otherwise on "Create account". mode overrides it when switching.
+   reason 'results' is the screen between the quiz and its score. */
+function showSignIn(reason, mode, err = '', email = '') {
   closeAll();
+  const returning = reason === 'returning';
+  mode = mode || (returning ? 'signin' : 'signup');
+  const signup = mode === 'signup';
   openOverlay(authShell(`
     ${orbHTML(ORBS[3], 120)}
-    <h1 class="display">${reason === 'returning' ? 'Welcome back' : 'Save your progress'}</h1>
-    <p class="lead">${reason === 'returning' ? 'Sign in to pick up where you left off.' : 'Sign in so your streak, journal and plan are kept safe and follow you to any device.'}</p>
+    <h1 class="display">${returning ? 'Welcome back' : reason === 'results' ? 'Sign up to see your results' : 'Save your progress'}</h1>
+    <p class="lead">${returning ? 'Sign in to pick up where you left off.' : reason === 'results' ? 'Your score is ready. Create an account to see it and keep your answers, streak and plan safe on any device.' : 'Create an account so your streak, journal and plan are kept safe and follow you to any device.'}</p>
+    <form id="emailForm" class="fields" data-mode="${mode}" data-reason="${reason || ''}" novalidate>
+      <input id="authEmail" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="Email" aria-label="Email" value="${esc(email)}" required>
+      <input id="authPw" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}" placeholder="${signup ? 'Password (8+ characters)' : 'Password'}" aria-label="Password" minlength="8" required>
+      <p class="errtx" id="authErr" role="alert">${esc(err)}</p>
+      <button class="btn violet">${signup ? 'Create account' : 'Sign in'}</button>
+    </form>
+    <button class="link" data-act="auth-mode" data-mode="${signup ? 'signin' : 'signup'}" data-reason="${reason || ''}">${signup ? 'Already have an account? Sign in' : 'No account yet? Create one'}</button>
+    <p class="auth-or muted sm">or</p>
     <button class="btn white google" data-act="google">${GOOGLE_ICON}Continue with Google</button>
-    <p class="muted sm">We only use your Google account to sign you in. Your email stays private. <a class="link sm" href="/privacy" target="_blank" rel="noopener">Privacy</a> and <a class="link sm" href="/terms" target="_blank" rel="noopener">Terms</a>.</p>
-    ${reason === 'returning' ? '<button class="link" data-act="auth-quiz">New here? Take the quiz</button>' : ''}`), 'full auth');
+    <p class="muted sm">Your email stays private. We only use it to sign you in. <a class="link sm" href="/privacy" target="_blank" rel="noopener">Privacy</a> and <a class="link sm" href="/terms" target="_blank" rel="noopener">Terms</a>.</p>
+    ${returning ? '<button class="link" data-act="auth-quiz">New here? Take the quiz</button>' : ''}`), 'full auth');
+}
+
+const AUTH_ERRORS = [
+  [/invalid login credentials/i, 'Wrong email or password.'],
+  [/already registered|already exists/i, 'There’s already an account with that email. Sign in instead.'],
+  [/email not confirmed/i, 'Confirm your email first: check your inbox for the link.'],
+  [/password/i, 'Use a password of at least 8 characters.'],
+  [/rate limit|too many/i, 'Too many tries. Wait a minute and try again.'],
+  [/invalid.*email|email.*invalid/i, 'That email doesn’t look right.'],
+];
+
+async function submitEmailAuth(form) {
+  const mode = form.dataset.mode, reason = form.dataset.reason || undefined;
+  const email = form.authEmail.value.trim(), password = form.authPw.value;
+  const fail = msg => showSignIn(reason, mode, msg, email);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('Enter your email address.');
+  if (password.length < 8) return fail(mode === 'signup' ? 'Use a password of at least 8 characters.' : 'Enter your password.');
+  const btn = $('button.btn', form); btn.disabled = true;
+  try {
+    if (mode === 'signup') {
+      if (!(await DB.signUpEmail(email, password))) {
+        closeAll();
+        return openOverlay(authShell(`${orbHTML(ORBS[3], 90)}<h1 class="display">Check your email</h1>
+          <p class="lead">We sent a link to ${esc(email)}. Open it to finish creating your account.</p>`), 'full auth');
+      }
+    } else {
+      await DB.signInEmail(email, password);
+    }
+  } catch (e) {
+    const hit = AUTH_ERRORS.find(([re]) => re.test(e.message));
+    return fail(hit ? hit[1] : 'Couldn’t sign in. Try again.');
+  }
+  await enterApp();          // same path as returning from Google: username screen for new accounts, home for existing ones
 }
 
 function showUsername(err = '', value = '') {
@@ -65,7 +111,7 @@ function showUsername(err = '', value = '') {
       <p class="errtx" id="unameErr" role="alert">${esc(err)}</p>
       <button class="btn violet">Continue</button>
     </form>
-    <button class="link" data-act="sign-out">Use a different Google account</button>`), 'full auth');
+    <button class="link" data-act="sign-out">Use a different account</button>`), 'full auth');
   const i = $('#uname'); if (i) i.focus();
 }
 
@@ -117,9 +163,10 @@ async function finishSignup(p) {
   await SAVER.flush();
   clearPending();
   closeAll(); go('home');
+  if (p.resume) return resumeOnboarding(p);    // signed up partway through onboarding: show the result and the rest, then the paywall
   if (!PAYMENTS_LIVE) return toast(`Welcome, ${S.name || ME.username}. Day one starts now.`);
   if (await checkMembership()) return toast(`Welcome back, ${S.name || ME.username}.`);   // already paid (e.g. a second device)
-  await startCheckout(p.plan);                 // they chose a plan on the paywall: straight to payment
+  /* otherwise checkMembership has put the paywall up: signed in first, then pay */
 }
 
 async function underAge() {
@@ -133,8 +180,10 @@ async function underAge() {
 async function afterOnboarding(answers) {
   if (ME) {                                   // signed-in user replaying the quiz
     Object.assign(S, { name: answers.name, age: answers.age, score: answers.score, symptoms: answers.symptoms, goals: answers.goals, plan: answers.plan, habit: answers.habit || S.habit, source: answers.source || S.source });
-    save(); closeAll(); go('home'); toast('Saved');
-    checkMembership();
+    save(); closeAll(); go('home');
+    if (!answers.firstRun) { toast('Saved'); checkMembership(); return; }
+    if (!PAYMENTS_LIVE) return toast(`Welcome, ${S.name || ME.username}. Day one starts now.`);
+    if (await checkMembership()) toast(`Welcome, ${S.name || ME.username}.`);   // already paid; otherwise the paywall is up
     return;
   }
   writePending(answers);
@@ -147,7 +196,8 @@ async function enterApp() {
   let sess;
   try { sess = await DB.session(); } catch (e) { sess = null; }
   if (!sess) {
-    if (readPending()) showSignIn(); else startOnboarding();
+    const p = readPending();
+    if (p) showSignIn(p.resume === 'result' ? 'results' : undefined); else startOnboarding();
     return;
   }
   const cached = (() => { try { return JSON.parse(localStorage.getItem('quitp.v2:' + sess.user.id)); } catch (e) { return null; } })();
@@ -181,6 +231,7 @@ Object.assign(ACT, {
     try { await DB.signInGoogle(); } catch (e) { el.disabled = false; toast('Couldn’t reach Google. Try again.'); }
   },
   'auth-quiz': () => startOnboarding(),
+  'auth-mode': el => { const e = $('#authEmail'); showSignIn(el.dataset.reason || undefined, el.dataset.mode, '', e ? e.value.trim() : ''); },
   retry: () => location.reload(),
   'have-account': () => showSignIn('returning'),
   'sign-out': async () => {
@@ -222,9 +273,8 @@ Object.assign(ACT, {
 });
 
 document.addEventListener('submit', e => {
-  if (e.target.id !== 'unameForm') return;
-  e.preventDefault();
-  submitUsername(e.target);
+  if (e.target.id === 'unameForm') { e.preventDefault(); submitUsername(e.target); }
+  else if (e.target.id === 'emailForm') { e.preventDefault(); submitEmailAuth(e.target); }
 });
 
 const GOOGLE_ICON = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';

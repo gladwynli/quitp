@@ -47,6 +47,7 @@ function showGate(msg = '') {
   openOverlay(authShell(`
     <h1 class="display">Become a member</h1>
     <p class="lead">Pick a plan to open Untempted.</p>
+    <ul class="paylist">${['The 30-day challenge, stage by stage', 'Live streak timer and orbs', 'Panic Button and breathing', 'Lessons, journal and Unwrapped'].map(t => `<li>${icon('check', 16)}${t}</li>`).join('')}</ul>
     ${plansHTML(gatePlan, 'gate-plan')}
     <p class="errtx" role="alert">${esc(msg)}</p>
     <button class="btn violet" data-act="pay">Continue to payment</button>
