@@ -1,4 +1,4 @@
-// Zero-dependency static server for working on QUITP locally.
+// Zero-dependency static server for working on Untempted locally.
 // Run:  node server.js   →  http://localhost:4173
 // It follows vercel.json so a page behaves here as it will once deployed: the same response
 // headers, addresses without ".html" (/privacy), and 404.html for anything that doesn't exist.
@@ -50,5 +50,5 @@ http.createServer((req, res) => {
   };
   next();
 }).listen(PORT, '127.0.0.1', () => {
-  console.log(`QUITP running at http://localhost:${PORT}`);
+  console.log(`Untempted running at http://localhost:${PORT}`);
 });

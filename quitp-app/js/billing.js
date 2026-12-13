@@ -47,7 +47,7 @@ function showGate(msg = '') {
   closeAll();
   openOverlay(authShell(`
     <h1 class="display">Become a member</h1>
-    <p class="lead">Pick a plan to open QUITP.</p>
+    <p class="lead">Pick a plan to open Untempted.</p>
     ${plansHTML(gatePlan, 'gate-plan')}
     <p class="errtx" role="alert">${esc(msg)}</p>
     <button class="btn violet" data-act="pay">Continue to payment</button>

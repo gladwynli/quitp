@@ -267,7 +267,7 @@ ACT.panic = () => {
   const el = openOverlay(`
     <video class="panic-cam" autoplay playsinline muted hidden></video>
     <div class="panic-tint"></div>
-    <header class="panic-head"><span class="logo sm">QUITP</span><button class="iconbtn" data-act="close" aria-label="Close">${icon('x')}</button></header>
+    <header class="panic-head"><span class="logo sm">Untempted</span><button class="iconbtn" data-act="close" aria-label="Close">${icon('x')}</button></header>
     <div class="center-col">
       ${BREATH_STAGE}
       <p class="panic-say" aria-live="polite"></p>

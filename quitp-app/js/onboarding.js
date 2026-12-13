@@ -36,7 +36,7 @@ function obSide() {
   const ph = obPhases(), cur = ph.reduce((k, p, j) => (OB.i >= p[1] ? j : k), 0);
   const pct = Math.round(OB.i / (OB_STEPS.length - 1) * 100);
   return `<aside class="ob-side desk-only">
-      <div class="logo">QUITP</div>
+      <div class="logo">Untempted</div>
       <ol class="ob-steps">${ph.map(([n], j) => `<li class="${j < cur ? 'done' : j === cur ? 'now' : ''}"${j === cur ? ' aria-current="step"' : ''}><span class="dot">${j < cur ? icon('check', 13) : j + 1}</span>${n}</li>`).join('')}</ol>
       <div class="ob-prog">
         <div class="row between sm"><span class="muted">Setup</span><b>${pct}%</b></div>
@@ -51,7 +51,7 @@ function obShell(inner, { bar = null, skip = false, cls = '', foot = '' } = {}) 
     ${obSide()}
     <header class="ob-head">
       ${OB.i > 0 ? `<button class="iconbtn mob-only" data-act="ob-back" aria-label="Back">${icon('back')}</button>` : '<span class="iconbtn ghosted mob-only"></span>'}
-      ${bar != null ? `<div class="bar thin ob-bar"><i style="width:${bar}%"></i></div>` : '<span class="logo sm mob-only">QUITP</span>'}
+      ${bar != null ? `<div class="bar thin ob-bar"><i style="width:${bar}%"></i></div>` : '<span class="logo sm mob-only">Untempted</span>'}
       ${skip ? `<button class="link" data-act="${skip}">Skip</button>` : '<span class="iconbtn ghosted mob-only"></span>'}
     </header>
     <div class="ob-body"><div class="ob-in">${inner}</div></div>
@@ -74,7 +74,7 @@ const OB_STEPS = [
       <div class="ob-art">${orbHTML(ORBS[4], 170)}</div>
       <div class="ob-copy">
         <h1 class="display xl">Welcome.</h1>
-        <p class="lead">QUITP is a private 30-day plan to quit porn: a streak you can watch grow, a button for the worst minute, and short lessons on what’s going on in your head.</p>
+        <p class="lead">Untempted is a private 30-day plan to quit porn: a streak you can watch grow, a button for the worst minute, and short lessons on what’s going on in your head.</p>
         <p class="muted">It starts with a short quiz about your habit.</p>
       </div>
     </div>`, { foot: obBtn('Start the quiz') + (ME ? '' : `<button class="link" data-act="have-account">I already have an account</button>`) })),
@@ -93,7 +93,7 @@ const OB_STEPS = [
         <div class="field"><label class="label" for="obAge">Age</label><input id="obAge" type="number" inputmode="numeric" min="18" max="99" value="${esc(OB.age || '')}"></div>
         ${ME && ME.startSet ? '' : `<div class="field"><label class="label" for="obClean">Days already clean</label><input id="obClean" type="number" inputmode="numeric" min="0" max="365" value="${esc(OB.cleanDays)}"></div>`}
       </div>
-      <p class="muted sm">QUITP is for adults 18 and over.${ME && ME.startSet ? '' : ' Put 0 if you’re starting today.'}</p>`,
+      <p class="muted sm">Untempted is for adults 18 and over.${ME && ME.startSet ? '' : ' Put 0 if you’re starting today.'}</p>`,
     { cls: 'quiz form', foot: obBtn(obScore() == null ? 'Continue' : 'See my result', 'violet', 'ob-save-name') })),
 
   step('calc', () => obShell(`<div class="center-col grow">
@@ -270,7 +270,7 @@ Object.assign(ACT, {
   'ob-save-name': () => {
     OB.name = $('#obName', OB.el).value.trim().slice(0, 24) || OB.name;
     const age = +$('#obAge', OB.el).value;
-    if (!(age >= 18 && age <= 99)) return toast('QUITP is for adults 18 and over');
+    if (!(age >= 18 && age <= 99)) return toast('Untempted is for adults 18 and over');
     const clean = $('#obClean', OB.el);
     OB.cleanDays = clean ? Math.max(0, Math.min(365, Math.floor(+clean.value) || 0)) : 0;
     OB.age = age;

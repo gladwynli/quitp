@@ -1,4 +1,4 @@
-// One-off setup for a Stripe account or sandbox: creates the three QUITP prices and the webhook.
+// One-off setup for a Stripe account or sandbox: creates the three Untempted prices and the webhook.
 // Safe to run again; it skips anything that already exists.
 //
 //   STRIPE_SECRET_KEY=sk_test_… node scripts/stripe-setup.mjs https://<ref>.supabase.co/functions/v1/stripe-webhook
@@ -38,7 +38,7 @@ const existing = (await stripe('GET', '/prices', { lookup_keys: PRICES.map(p => 
 let product = existing[0]?.product;
 if (!product) {
   const found = (await stripe('GET', '/products/search', { query: "metadata['app']:'quitp'" })).data[0];
-  product = (found ?? await stripe('POST', '/products', { name: 'QUITP membership', metadata: { app: 'quitp' } })).id;
+  product = (found ?? await stripe('POST', '/products', { name: 'Untempted membership', metadata: { app: 'quitp' } })).id;
 }
 // Checkout refuses a product with no tax code when Managed Payments is on (the default on new accounts).
 // txcd_10103000 is "Software as a service (SaaS) - personal use".

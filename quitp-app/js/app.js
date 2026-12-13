@@ -88,7 +88,7 @@ function orbHTML(o, size, cls = '') {
 
 function memberCard(days) {
   return `<div class="mcard">
-    <div class="mcard-top"><span class="logo sm">QUITP</span><span class="mcard-chip"></span></div>
+    <div class="mcard-top"><span class="logo sm">Untempted</span><span class="mcard-chip"></span></div>
     <div class="mcard-mid"><div class="mcard-label">Active streak</div><div class="mcard-days">${days} ${days === 1 ? 'day' : 'days'}</div></div>
     <div class="mcard-bot"><div><div class="mcard-label">Name</div><div>${esc(S.name)}</div></div><div><div class="mcard-label">Free since</div><div>${fmtDate(S.startAt, { month: '2-digit', year: '2-digit' })}</div></div></div>
   </div>`;
@@ -167,7 +167,7 @@ function homeScreen() {
   const pledged = !!S.pledges[today()];
   return `
   <header class="topbar">
-    <div class="logo mob-only">QUITP</div>
+    <div class="logo mob-only">Untempted</div>
     <h2 class="title desk-only">Welcome back, ${esc(S.name)}</h2>
   </header>
   <div class="home-grid"><div class="home-main">
@@ -489,7 +489,7 @@ function profileScreen() {
     <button class="item danger" data-act="delete-account"><span class="item-tx"><b>Delete my account</b><small>Removes your account and everything in it</small></span>${icon('x', 18)}</button>
   </div>
   </div></div></div>
-  <p class="foot muted sm">QUITP is a self-help tool, not medical advice.</p>`;
+  <p class="foot muted sm">Untempted is a self-help tool, not medical advice.</p>`;
 }
 
 const SCREENS = { home: homeScreen, challenge: challengeScreen, library: libraryScreen, community: communityScreen, profile: profileScreen };

@@ -40,7 +40,7 @@ async function reloadMe(msg) {
 
 /* ---------- screens ---------- */
 function authShell(inner) {
-  return `<div class="auth-wrap"><div class="logo">QUITP</div><div class="auth-card center-col">${inner}</div></div>`;
+  return `<div class="auth-wrap"><div class="logo">Untempted</div><div class="auth-card center-col">${inner}</div></div>`;
 }
 
 function showSignIn(reason) {
@@ -80,7 +80,7 @@ function showOffline() {
   openOverlay(authShell(`
     ${orbHTML(ORBS[0], 90, 'still dim')}
     <h1 class="display">Can’t connect</h1>
-    <p class="lead">QUITP couldn’t reach its server. Check your connection, then try again.</p>
+    <p class="lead">Untempted couldn’t reach its server. Check your connection, then try again.</p>
     <button class="btn violet" data-act="retry">Try again</button>`), 'full auth locked');
 }
 
@@ -126,7 +126,7 @@ async function underAge() {
   clearPending();
   try { await DB.signOut(); } catch (e) { /* already signed out */ }
   closeAll();
-  openOverlay(authShell(`<h1 class="display">Sorry</h1><p class="lead">QUITP is for adults 18 and over.</p>`), 'full auth');
+  openOverlay(authShell(`<h1 class="display">Sorry</h1><p class="lead">Untempted is for adults 18 and over.</p>`), 'full auth');
 }
 
 /* Onboarding hands over here when the quiz is done. */

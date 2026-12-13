@@ -48,9 +48,9 @@ function unwrappedScreen() {
   const u = uwStats(), one = (v) => v.toFixed(1);
   const big = (n) => n >= 1000 ? '' : 'huge';          // four digits need the smaller size to fit
   return `
-  <div class="uw" id="uw" aria-roledescription="story" aria-label="QUITP Unwrapped ${u.year}">
+  <div class="uw" id="uw" aria-roledescription="story" aria-label="Untempted Unwrapped ${u.year}">
     <div class="uw-segs" id="uwSegs" aria-hidden="true"></div>
-    <div class="uw-chrome"><span class="uw-mark">QUITP UNWRAPPED ${u.year}</span></div>
+    <div class="uw-chrome"><span class="uw-mark">UNTEMPTED UNWRAPPED ${u.year}</span></div>
     <button class="uw-close" type="button" data-act="close" aria-label="Close">${icon('x', 20)}</button>
 
     <section class="uw-slide t-coral">
@@ -87,7 +87,7 @@ function unwrappedScreen() {
     <section class="uw-slide t-forest">
       <div class="uw-deco uw-blob" style="right:-30cqw; bottom:-24cqw; opacity:.22"></div>
       <h2 class="uw-head uw-r" style="--i:0">Then, on ${u.joined},</h2>
-      <p class="uw-big sm uw-r" style="--i:1">I opened <em>QUITP.</em></p>
+      <p class="uw-big sm uw-r" style="--i:1">I opened <em>Untempted.</em></p>
     </section>
 
     <section class="uw-slide t-lime">
