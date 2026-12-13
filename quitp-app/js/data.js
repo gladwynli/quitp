@@ -190,9 +190,33 @@ const LESSONS = [
 ];
 LESSONS.forEach(l => { l.min = Math.max(1, Math.ceil([...l.body, l.todo].join(' ').split(/\s+/).length / 220)); });   // about 220 words a minute, rounded up
 
+/* Shown one at a time, in red, over the camera on the Panic screen. Keep each under about 30 characters (two rows at most).
+   Lines that mention the streak are left out until there is one. */
+const PANIC_LINES = [
+  'Prove yourself right.',
+  'Not worth it.',
+  '5 minutes. Then shame.',
+  'You said never again.',
+  'Remember why you started.',
+  'It never feels good after.',
+  'You’ve come too far.',
+  'You’ll thank yourself tomorrow.',
+  'Future you is watching.',
+  'The urge will pass.',
+  'Put the phone down.',
+  'Your streak is on the line.',
+  'Leave the room.',
+  'You don’t have to obey it.',
+  'You are stronger than this.',
+  'You’ve beaten this before.',
+  'Not today.',
+  'This moment counts.',
+  'Look yourself in the eye.',
+];
+
 /* phases: [label, seconds, scale] */
 const EXERCISES = [
-  { id: 'calm', name: 'Calm breathing', sub: 'In 3.5 · out 3.5', total: 63, phases: [['Breathe in', 3.5, 1.25], ['Breathe out', 3.5, .72]] },
+  { id: 'calm', name: 'Calm breathing', sub: 'In 4 · out 4', total: 64, phases: [['Breathe in', 4, 1.25], ['Breathe out', 4, .72]] },
   { id: 'box', name: 'Box breathing', sub: '4 · 4 · 4 · 4', total: 96, phases: [['Breathe in', 4, 1.25], ['Hold', 4, 1.25], ['Breathe out', 4, .72], ['Hold', 4, .72]] },
   { id: 'surf', name: 'Urge surfing', sub: 'Slow waves for two minutes', total: 120, phases: [['Notice the urge rise', 5, 1.25], ['Let it pass through', 7, .72]] },
 ];

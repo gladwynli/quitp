@@ -84,7 +84,7 @@ ACT.pledge = () => {
 /* ---------- breathing ---------- */
 const fmtClock = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 
-/* Runs an exercise inside box, which holds .b-ink (canvas), .b-word and .b-label. It loops until stopped.
+/* Runs an exercise inside box, which holds .b-art (canvas), .b-word and .b-label. It loops until stopped.
    Each phase moves the lungs from where they were to full (1) or empty (0); a hold keeps them where they are.
    Returns a function that stops it. */
 function runBreath(box, ex) {
@@ -98,13 +98,13 @@ function runBreath(box, ex) {
     timer = setTimeout(phase, p[1] * 1000);
   };
   timer = setTimeout(phase, 900);
-  const stopInk = inkCircle($('.b-ink', box), (typeof BREATH_HUES !== 'undefined' && BREATH_HUES[ex.id]) || 262, now => {
+  const stopOrb = breathOrb($('.b-art', box), now => {
     const x = Math.min(1, Math.max(0, (now - move.at) / (move.secs * 1000)));
     return move.from + (move.to - move.from) * (1 - Math.cos(Math.PI * x)) / 2;
   });
-  return () => { clearTimeout(timer); stopInk(); };
+  return () => { clearTimeout(timer); stopOrb(); };
 }
-const BREATH_STAGE = `<div class="b-stage"><canvas class="b-ink" aria-hidden="true"></canvas><span class="b-word" aria-hidden="true">Ready</span></div>
+const BREATH_STAGE = `<div class="b-stage"><canvas class="b-art" aria-hidden="true"></canvas><span class="b-word" aria-hidden="true">Ready</span></div>
       <p class="b-label" aria-live="polite">Get comfortable</p>`;
 
 function openBreathe(ex) {
@@ -124,15 +124,16 @@ function openBreathe(ex) {
   el._onclose = () => { clearInterval(clock); stop(); };
 }
 
-/* The breathing circle: a ring of wet ink, drawn in light. It draws in tight as the lungs fill and
-   spreads wide as they empty. Three layers, back to front:
-     glow   – one soft halo
-     wash   – a wide, half-transparent ring under the stroke
-     stroke – many thin strands, each a slightly different ring, some running dry and breaking up
+/* The breathing orb: one circle of pale light that grows as the lungs fill and settles as they empty.
+   Back to front:
+     outer ring – where a full breath ends; it lights as the orb reaches it
+     body       – a soft, see-through fill, so the camera on the Panic screen still shows through
+     echoes     – two faint rings that trail the edge: inside it on the way in, outside it on the way out
+     edge       – the bright rim, with the only colour in the drawing: a violet glow
    level(now) says how full the lungs are, 0 to 1. Returns a function that stops the drawing. */
-function inkCircle(canvas, hue, level) {
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, rnd = Math.random;
-  const strands = Array.from({ length: 60 }, () => ({ o: (rnd() + rnd() + rnd()) / 1.5 - 1, w: 0.6 + rnd() * 2.8, a: 0.07 + rnd() * 0.3, p: rnd() * 6.283, dry: rnd() < 0.45, dash: 30 + rnd() * 160, gap: 6 + rnd() * 46, spin: (rnd() - 0.5) * 0.1 }));
+function breathOrb(canvas, level) {
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, INK = '236, 230, 255';
+  const echo = [0, 0];
   let raf = 0, shown = 0, last = 0;
 
   function frame(now) {
@@ -145,49 +146,30 @@ function inkCircle(canvas, hue, level) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
 
-    const t = calm ? 0 : now / 1000, S = Math.min(w, h), cx = w / 2, cy = h / 2;
+    const S = Math.min(w, h), cx = w / 2, cy = h / 2;
     const dt = Math.min(0.1, (now - (last || now)) / 1000);
     last = now;
     shown += (level(now) - shown) * Math.min(1, dt * 8);
-    const open = 1 - shown;                                    // widest with empty lungs
+    echo[0] += (shown - echo[0]) * Math.min(1, dt * 3.2);
+    echo[1] += (shown - echo[1]) * Math.min(1, dt * 1.9);
 
-    const R = S * (0.2 + 0.17 * open), T = S * (0.03 + 0.026 * open);
-    // The ring is never a perfect circle: it leans and shifts a little as a whole
-    const lean = a => S * 0.009 * (Math.sin(a * 2 + t * 0.21) + 0.6 * Math.sin(a * 3 - t * 0.33 + 1.1));
-    const ring = radius => {
-      g.beginPath();
-      for (let n = 0; n <= 72; n++) {
-        const a = n / 72 * 6.2832, r = radius(a);
-        if (n) g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); else g.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-      }
-      g.closePath();
-    };
-    g.lineCap = 'round'; g.lineJoin = 'round';
-    // Colour: the app's own violet-to-cyan, running round the ring and turning slowly
-    const sweep = g.createConicGradient(t * 0.12, cx, cy);
-    sweep.addColorStop(0, '#7b45ee'); sweep.addColorStop(0.3, '#a784ff'); sweep.addColorStop(0.55, '#43dcf0'); sweep.addColorStop(0.8, '#a784ff'); sweep.addColorStop(1, '#7b45ee');
+    const circle = r => { g.beginPath(); g.arc(cx, cy, r, 0, 6.2832); };
+    const size = l => S * (0.2 + 0.215 * l), r = size(shown);               // never smaller than the word in the middle
+    const near = Math.min(1, Math.max(0, (shown - 0.86) / 0.14)), full = near * near * (3 - 2 * near);
 
-    // Glow: one soft halo under everything, wider as the circle spreads
-    const soak = 0.55 + 0.45 * open;
+    g.lineWidth = 1;
+    g.strokeStyle = `rgba(${INK}, ${0.16 + 0.38 * full})`; circle(S * 0.43); g.stroke();
+
+    const body = g.createRadialGradient(cx, cy, 0, cx, cy, r);
+    body.addColorStop(0, `rgba(${INK}, .03)`); body.addColorStop(0.6, `rgba(${INK}, .07)`); body.addColorStop(0.9, `rgba(${INK}, .16)`); body.addColorStop(1, `rgba(${INK}, .3)`);
+    g.fillStyle = body; circle(r); g.fill();
+
+    if (!calm) echo.forEach((e, n) => { g.strokeStyle = `rgba(${INK}, ${0.3 - n * 0.12})`; circle(size(e)); g.stroke(); });
+
     g.save();
-    g.shadowColor = 'rgba(123, 69, 238, .85)'; g.shadowBlur = S * 0.11 * soak;
-    ring(a => R + lean(a)); g.strokeStyle = sweep; g.globalAlpha = 0.5; g.lineWidth = T * 0.9; g.stroke();
+    g.shadowColor = 'rgba(150, 112, 255, .95)'; g.shadowBlur = S * 0.07 * dpr * (0.45 + 0.55 * shown);
+    g.strokeStyle = `rgba(${INK}, .95)`; g.lineWidth = 1.7; circle(r); g.stroke();
     g.restore();
-
-    // Wash, then the stroke itself: coloured strands, with a few pale ones as highlights
-    g.globalAlpha = 0.28;
-    ring(a => R + lean(a)); g.strokeStyle = sweep; g.lineWidth = T * 1.5; g.stroke();
-    strands.forEach((k, n) => {
-      const turn = t * k.spin + k.p;
-      ring(a => R + lean(a) + k.o * T * 0.56 * (1 + 0.3 * Math.sin(a * 2 + k.p)) + S * 0.004 * Math.sin(a * 5 + turn * 3));
-      g.setLineDash(k.dry ? [k.dash, k.gap] : []);
-      g.lineDashOffset = turn * 60;
-      g.strokeStyle = n % 6 ? sweep : '#f1ecff';
-      g.globalAlpha = n % 6 ? k.a * 0.8 : k.a * 0.5;
-      g.lineWidth = k.w * (S / 420) * (0.85 + 0.4 * open);
-      g.stroke();
-    });
-    g.setLineDash([]); g.globalAlpha = 1;
   }
   raf = requestAnimationFrame(frame);
   return () => cancelAnimationFrame(raf);
@@ -270,7 +252,8 @@ ACT['open-board'] = () => { communityTab = 'board'; go('community'); };
 let camStream = null;
 function stopCam() { if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; } }
 
-/* The Panic Button: the breathing circle starts straight away and keeps going, with the ways out underneath it. */
+/* The Panic Button opens on the mirror: the camera, full screen, with the ways out underneath it. Breathing is one of
+   them: it swaps the camera for the orb, and the same button swaps back. (.mirror on the overlay is the camera side.) */
 ACT.panic = () => {
   S.urges[today()] = (S.urges[today()] || 0) + 1; save();
   const el = openOverlay(`
@@ -279,28 +262,67 @@ ACT.panic = () => {
     <header class="panic-head"><span class="logo sm">QUITP</span><button class="iconbtn" data-act="close" aria-label="Close">${icon('x')}</button></header>
     <div class="center-col">
       ${BREATH_STAGE}
+      <p class="panic-say" aria-live="polite"></p>
+      <p class="panic-note" aria-live="polite"></p>
     </div>
     <div class="panic-actions">
-      <button class="btn ghost-w" data-act="panic-mirror">${icon('camera', 18)} Look at yourself</button>
-      <button class="btn white" data-act="panic-help">I’m thinking of relapsing</button>
-      <button class="btn outline-w" data-act="reset" data-from-sheet="1">I relapsed</button>
-    </div>`, 'full panicov breathing');
-  const stop = runBreath(el, EXERCISES[0]);
-  const done = setTimeout(() => markTodo('meditate'), 60000);      // a full minute here counts as today's breathing session
-  el._onclose = () => { stop(); clearTimeout(done); stopCam(); };
+      <button class="btn ghost-w" data-act="panic-swap"></button>
+      <button class="btn white" data-act="panic-help">I need more help</button>
+    </div>`, 'full panicov');
+  const done = setTimeout(() => { $('.panic-note', el).textContent = 'One minute down. Stay as long as you need.'; }, 60000);
+  el._onclose = () => { if (el._stopBreath) el._stopBreath(); if (el._stopLines) el._stopLines(); clearTimeout(done); stopCam(); };
+  panicMirror(el);
 };
 
-ACT['panic-mirror'] = async el => {
-  const ov = el.closest('.ov'), vid = $('.panic-cam', ov);
-  if (camStream) { stopCam(); vid.hidden = true; el.lastChild.textContent = ' Look at yourself'; return; }
+/* Shows the camera. If there isn't one, or it's refused, the screen falls back to breathing. */
+async function panicMirror(ov) {
+  const vid = $('.panic-cam', ov), here = () => ov.isConnected && ov.classList.contains('mirror');
+  if (ov._stopBreath) { ov._stopBreath(); ov._stopBreath = null; }
+  ov.classList.add('mirror');
+  $('[data-act="panic-swap"]', ov).innerHTML = `${icon('leaf', 18)} Breathe`;
   try {
-    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });   // ask for full HD; the default is 640×480, which goes soft full-screen
-    vid.srcObject = camStream; vid.hidden = false;
-    el.lastChild.textContent = ' Turn camera off';
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });   // ask for full HD; the default is 640×480, which goes soft full-screen
+    if (!here()) return stream.getTracks().forEach(t => t.stop());   // closed, or swapped to breathing, while the browser was still asking
+    stopCam(); camStream = stream;
+    vid.srcObject = stream; vid.hidden = false;
+    if (ov._stopLines) ov._stopLines();
+    ov._stopLines = panicLines(ov);
   } catch (err) {
+    if (!here()) return;
     toast('Camera isn’t available here');
+    panicBreathe(ov);
   }
-};
+}
+/* Puts the camera away and starts the breathing from the top. */
+function panicBreathe(ov) {
+  const vid = $('.panic-cam', ov);
+  stopCam(); vid.hidden = true; vid.srcObject = null;
+  if (ov._stopLines) { ov._stopLines(); ov._stopLines = null; }
+  ov.classList.remove('mirror');
+  $('[data-act="panic-swap"]', ov).innerHTML = `${icon('camera', 18)} Look at yourself`;
+  $('.b-word', ov).textContent = 'Ready'; $('.b-label', ov).textContent = 'Get comfortable';
+  ov._stopBreath = runBreath(ov, EXERCISES[0]);
+}
+/* The lines on the mirror: one short line at a time, in red, across the top of the picture. Each one lands hard and
+   holds for about three seconds. They start a moment after the camera comes on and keep going, in a new order each time
+   round, with the streak among them once there is one. Returns a function that stops them. */
+function panicLines(ov) {
+  const el = $('.panic-say', ov), d = streakDays();
+  const lines = d >= 1 ? [...PANIC_LINES, `${d} ${d === 1 ? 'day' : 'days'} clean. Don’t waste ${d === 1 ? 'it' : 'them'}.`] : PANIC_LINES.filter(l => !/streak/i.test(l));
+  let queue = [], timer;
+  const show = () => {
+    if (!queue.length) {
+      queue = [...lines].sort(() => Math.random() - 0.5);
+      if (queue[0] === el.textContent) queue.push(queue.shift());   // never the same line twice running
+    }
+    el.textContent = queue.shift();
+    el.classList.add('in');
+    timer = setTimeout(() => { el.classList.remove('in'); timer = setTimeout(show, 450); }, 3200);
+  };
+  timer = setTimeout(show, 1200);
+  return () => { clearTimeout(timer); el.classList.remove('in'); el.textContent = ''; };
+}
+ACT['panic-swap'] = el => { const ov = el.closest('.ov'); if (ov.classList.contains('mirror')) panicBreathe(ov); else panicMirror(ov); };
 
 ACT['panic-help'] = () => {
   openOverlay(sheet(`
