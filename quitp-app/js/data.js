@@ -221,9 +221,9 @@ const EXERCISES = [
 ];
 
 const SOUNDS = [
-  { id: 'rain', name: 'Rain', sub: 'Soft and steady' },
+  { id: 'rain', name: 'Rain', sub: 'A soft, steady shower' },
   { id: 'ocean', name: 'Ocean', sub: 'Slow rolling waves' },
-  { id: 'deep', name: 'Deep hum', sub: 'Low brown noise' },
+  { id: 'wind', name: 'Wind', sub: 'A low howl in the gusts' },
 ];
 
 // How you felt first, then where you were. Names that were already here are unchanged so past relapses still tally.

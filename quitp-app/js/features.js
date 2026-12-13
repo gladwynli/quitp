@@ -539,17 +539,105 @@ ACT['post-save'] = async el => {
   closeOverlay(ov); go('community'); toast('Posted');
 };
 
-/* ---------- sounds (generated noise, no audio files) ---------- */
-let AC = null, playing = null, soundNodes = [];
-function stopSound() { soundNodes.forEach(n => { try { n.stop ? n.stop() : n.disconnect(); } catch (e) { /* already stopped */ } }); soundNodes = []; playing = null; }
-function noise(brown) {
-  const len = AC.sampleRate * 3, buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
-  let last = 0;
-  for (let i = 0; i < len; i++) {
-    const w = Math.random() * 2 - 1;
-    if (brown) { last = (last + .02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w * .5;
+/* ---------- sounds (generated in the browser, no audio files) ---------- */
+let AC = null, playing = null, live = null;       // live: the sound that is playing now, { out, nodes }
+const NOISE = {};                                 // noise loops, made once each
+
+/* A stereo loop of noise. white is hiss, pink is softer (less treble), brown is a low rumble, and drops is
+   separate short ticks. The end is cross-faded into the start, so the loop point can't be heard. */
+function noiseLoop(ctx, kind, secs) {
+  const sr = ctx.sampleRate, key = kind + secs + '@' + sr;
+  if (NOISE[key]) return NOISE[key];
+  const n = Math.round(sr * secs), fade = Math.round(sr * .3), buf = ctx.createBuffer(2, n, sr), tick = Math.exp(-1 / (sr * .006));
+  for (let ch = 0; ch < 2; ch++) {
+    const raw = new Float32Array(n + fade), d = buf.getChannelData(ch);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, last = 0, env = 0;
+    for (let i = 0; i < n + fade; i++) {
+      const w = Math.random() * 2 - 1;
+      if (kind === 'brown') { last = (last + .02 * w) / 1.02; raw[i] = last * 3.5; }
+      else if (kind === 'pink') {
+        b0 = .99886 * b0 + w * .0555179; b1 = .99332 * b1 + w * .0750759; b2 = .969 * b2 + w * .153852;
+        b3 = .8665 * b3 + w * .3104856; b4 = .55 * b4 + w * .5329522; b5 = -.7616 * b5 - w * .016898;
+        raw[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * .5362) * .11; b6 = w * .115926;
+      } else if (kind === 'drops') {
+        if (Math.random() < 60 / sr) env = Math.max(env, Math.random() ** 2);      // about 60 drops a second on each side, most of them faint
+        raw[i] = w * env; env *= tick;
+      } else raw[i] = w * .5;
+    }
+    for (let i = 0; i < n; i++) {
+      const a = i / fade * Math.PI / 2;
+      d[i] = i < fade ? raw[i] * Math.sin(a) + raw[n + i] * Math.cos(a) : raw[i];
+    }
   }
-  const src = AC.createBufferSource(); src.buffer = buf; src.loop = true; return src;
+  return NOISE[key] = buf;
+}
+
+/* Builds one sound out of noise, filters and slow waves. Everything ends up in `out`, which starts silent and fades in. */
+function buildSound(ctx, id) {
+  const out = ctx.createGain(), nodes = [out];
+  const keep = n => (nodes.push(n), n);
+  const chain = (...ns) => ns.reduce((a, b) => (a.connect(b), b));
+  const loop = (kind, secs) => { const s = keep(ctx.createBufferSource()); s.buffer = noiseLoop(ctx, kind, secs); s.loop = true; s.start(); return s; };
+  const filter = (type, hz, q) => { const f = keep(ctx.createBiquadFilter()); f.type = type; f.frequency.value = hz; if (q) f.Q.value = q; return f; };
+  const gain = v => { const g = keep(ctx.createGain()); g.gain.value = v; return g; };
+  const slow = hz => { const o = keep(ctx.createOscillator()); o.frequency.value = hz; o.start(); return o; };
+
+  if (id === 'rain') {
+    // A light shower heard from indoors: the sharp hiss is rolled off, single drops patter over it, and there is a little warmth underneath.
+    chain(loop('pink', 9), filter('highpass', 450), filter('lowpass', 4500), gain(.22), out);
+    chain(loop('drops', 7), filter('bandpass', 2400, .6), gain(.3), out);
+    chain(loop('brown', 11), filter('lowpass', 160), gain(.02), out);
+  } else if (id === 'ocean') {
+    // The swell is two slow waves of different lengths, so no two breakers are alike. Each one rises quickly and draws back slowly.
+    const shape = ctx.createPeriodicWave(new Float32Array(4), new Float32Array([0, 1, .35, .12]));
+    const swell = keep(ctx.createWaveShaper());                          // turns the waves into 0..1, with long quiet troughs
+    swell.curve = Float32Array.from({ length: 257 }, (_, i) => (i / 256) ** 2);
+    [[.097, .62], [.061, .38]].forEach(([hz, amt]) => { const o = slow(hz); o.setPeriodicWave(shape); chain(o, gain(amt), swell); });
+    // The wave: louder and brighter as it breaks.
+    const wash = filter('lowpass', 420), washLevel = gain(.09);
+    chain(loop('pink', 9), wash, washLevel, out);
+    chain(swell, gain(1500), wash.frequency);
+    chain(swell, gain(.6), washLevel.gain);
+    // Foam hissing as the water draws back, a moment after the wave breaks.
+    const foamLevel = gain(0), late = keep(ctx.createDelay(3));
+    late.delayTime.value = 1.6;
+    chain(loop('white', 5), filter('highpass', 2500), filter('lowpass', 7000), foamLevel, out);
+    chain(swell, late, gain(.12), foamLevel.gain);
+    // The deep water underneath, always there.
+    const deep = gain(.14);
+    chain(loop('brown', 11), filter('lowpass', 220), deep, out);
+    chain(swell, gain(.1), deep.gain);
+  } else {
+    // Wind. Gusts are three slow waves that never line up the same way twice; a stronger gust is louder and whistles higher.
+    const gust = gain(1);
+    [[.043, .5], [.071, .3], [.127, .2]].forEach(([hz, amt]) => chain(slow(hz), gain(amt), gust));
+    // The howl: narrow bands of the noise ring, like wind through a gap. The second one wanders a little on its own.
+    const air = loop('pink', 9), wander = chain(slow(.19), gain(.25));
+    [[440, 18, 2], [700, 26, .9]].forEach(([hz, q, level], i) => {
+      const band = filter('bandpass', hz, q), g = gain(level);
+      chain(air, band, g, out);
+      chain(gust, gain(700), band.detune);
+      chain(gust, gain(level * .8), g.gain);
+      if (i) chain(wander, gain(300), band.detune);
+    });
+    // The body of the wind: a broad rush that swells with the gusts.
+    const rush = filter('lowpass', 600), rushLevel = gain(.28);
+    chain(air, rush, rushLevel, out);
+    chain(gust, gain(350), rush.frequency);
+    chain(gust, gain(.17), rushLevel.gain);
+  }
+  out.gain.value = 0;
+  out.gain.setTargetAtTime(1, ctx.currentTime, .6);                      // fades in over a couple of seconds
+  return { out, nodes };
+}
+
+function stopSound() {
+  playing = null;
+  if (!live) return;
+  const { out, nodes } = live;
+  live = null;
+  out.gain.setTargetAtTime(0, AC.currentTime, .1);                       // a short fade, so stopping doesn't click
+  setTimeout(() => nodes.forEach(n => { try { if (n.stop) n.stop(); n.disconnect(); } catch (e) { /* already stopped */ } }), 700);
 }
 ACT.sound = el => {
   const id = el.dataset.id, was = playing;
@@ -558,18 +646,9 @@ ACT.sound = el => {
     try {
       AC = AC || new (window.AudioContext || window.webkitAudioContext)();
       AC.resume();
-      const gain = AC.createGain(); gain.connect(AC.destination);
-      const src = noise(id !== 'rain');
-      if (id === 'rain') {
-        const hp = AC.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 900;
-        src.connect(hp); hp.connect(gain); gain.gain.value = .16; soundNodes.push(hp);
-      } else if (id === 'ocean') {
-        const lfo = AC.createOscillator(), depth = AC.createGain();
-        lfo.frequency.value = .11; depth.gain.value = .28; gain.gain.value = .34;
-        lfo.connect(depth); depth.connect(gain.gain); lfo.start();
-        src.connect(gain); soundNodes.push(lfo, depth);
-      } else { src.connect(gain); gain.gain.value = .5; }
-      src.start(); soundNodes.push(src, gain); playing = id;
+      live = buildSound(AC, id);
+      live.out.connect(AC.destination);
+      playing = id;
     } catch (err) { toast('Audio isn’t available here'); }
   }
   render(true);
