@@ -88,7 +88,7 @@ function orbHTML(o, size, cls = '') {
 
 function memberCard(days) {
   return `<div class="mcard">
-    <div class="mcard-top"><span class="logo sm">Untempted</span><span class="mcard-chip"></span></div>
+    <div class="mcard-top"><span class="logo sm">Untempted</span></div>
     <div class="mcard-mid"><div class="mcard-label">Active streak</div><div class="mcard-days">${days} ${days === 1 ? 'day' : 'days'}</div></div>
     <div class="mcard-bot"><div><div class="mcard-label">Name</div><div>${esc(S.name)}</div></div><div><div class="mcard-label">Free since</div><div>${fmtDate(S.startAt, { month: '2-digit', year: '2-digit' })}</div></div></div>
   </div>`;
