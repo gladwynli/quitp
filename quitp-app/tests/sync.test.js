@@ -177,3 +177,25 @@ test('membershipInfo: nothing to show for someone who is not a member', () => {
   assert.equal(membershipInfo(null), null);
   assert.equal(membershipInfo({ plan: 'month', status: 'canceled', current_period_end: '2027-01-13T07:00:39+00:00' }), null);
 });
+
+/* The account is reloaded whenever the tab is shown again; the membership is loaded separately, once. */
+const SERVER_ME = { profile: { username: 'steady', start_set: true } };
+const PAID = { plan: 'month', status: 'active', current_period_end: '2027-01-13T07:00:39+00:00', cancel_at_period_end: false };
+
+test('makeMe: reloading the same account keeps the membership that was loaded for it', () => {
+  const { makeMe } = require('../js/sync.js');
+  const before = { id: 'u1', email: 'a@example.com', username: 'steady', startSet: true, member: PAID };
+  assert.deepEqual(makeMe(SERVER_ME, { id: 'u1', email: 'a@example.com' }, before),
+    { id: 'u1', email: 'a@example.com', username: 'steady', startSet: true, member: PAID });
+});
+
+test('makeMe: a different account does not inherit the last one’s membership', () => {
+  const { makeMe } = require('../js/sync.js');
+  const before = { id: 'u1', email: 'a@example.com', username: 'steady', startSet: true, member: PAID };
+  assert.equal(makeMe(SERVER_ME, { id: 'u2', email: 'b@example.com' }, before).member, undefined);
+});
+
+test('makeMe: the first load builds the account with no membership yet', () => {
+  const { makeMe } = require('../js/sync.js');
+  assert.deepEqual(makeMe(SERVER_ME, { id: 'u1' }, null), { id: 'u1', email: '', username: 'steady', startSet: true });
+});

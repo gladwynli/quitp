@@ -2,7 +2,7 @@
 /* Accounts: sign-in screen, username screen, loading the signed-in user's data and keeping it saved.
    Flow: quiz (signed out) → Google → pick a username → profile created → home. */
 
-let ME = null;                 // { id, email, username, startSet } once signed in with a profile
+let ME = null;                 // { id, email, username, startSet, member? } once signed in with a profile (sync.js makeMe)
 const PENDING_KEY = 'quitp.pending';
 const cacheKey = () => 'quitp.v2:' + ME.id;
 
@@ -23,7 +23,7 @@ function writePending(p) { try { sessionStorage.setItem(PENDING_KEY, JSON.string
 function clearPending() { try { sessionStorage.removeItem(PENDING_KEY); } catch (e) { /* ignore */ } }
 
 function applyMe(me, user) {
-  ME = { id: user.id, email: user.email || '', username: me.profile.username, startSet: me.profile.start_set };
+  ME = makeMe(me, user, ME);
   S = fromServer(me.state, me.profile.streak_start);
   SAVER.setVersion(me.version);
 }

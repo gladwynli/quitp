@@ -91,4 +91,13 @@ function membershipInfo(m) {
   return { name, kind: m.cancel_at_period_end ? 'ends' : 'renews', until: m.current_period_end };
 }
 
-if (typeof module !== 'undefined') module.exports = { PRIVATE_KEYS, PLAN_LIST, validPlan, blankState, toServer, fromServer, makeSaver, isMember, membershipInfo };
+/* The signed-in user's record (ME). The account is reloaded whenever the tab is shown again, but the membership is
+   loaded separately (billing.js checkMembership), so a reload of the same account (prev) keeps the one it had.
+   Without this the Membership row, and the cancel-before-delete step, vanish as soon as you switch tabs and back. */
+function makeMe(me, user, prev) {
+  const made = { id: user.id, email: user.email || '', username: me.profile.username, startSet: me.profile.start_set };
+  if (prev && prev.id === user.id && prev.member !== undefined) made.member = prev.member;
+  return made;
+}
+
+if (typeof module !== 'undefined') module.exports = { PRIVATE_KEYS, PLAN_LIST, validPlan, blankState, toServer, fromServer, makeSaver, isMember, membershipInfo, makeMe };
