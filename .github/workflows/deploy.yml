@@ -38,4 +38,4 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: team_k8gvmPexEWZ0SdGi8Nzv9Kov
           VERCEL_PROJECT_ID: prj_4yJtx6qI80mEERHq2e09WWBwfyX0
-        run: npx --yes vercel@54.2.0 deploy --prod --yes --token="$VERCEL_TOKEN"
+        run: npx --yes vercel@69.1.0 deploy --prod --yes --token="$VERCEL_TOKEN"
