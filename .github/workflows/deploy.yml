@@ -1,0 +1,41 @@
+# Puts quitp-app/ live on Vercel whenever main changes.
+# Needs one repository secret: VERCEL_TOKEN.
+# Does not deploy Supabase functions or migrations.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'quitp-app/**'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: quitp-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      - name: Deploy to production
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: team_k8gvmPexEWZ0SdGi8Nzv9Kov
+          VERCEL_PROJECT_ID: prj_4yJtx6qI80mEERHq2e09WWBwfyX0
+        run: npx --yes vercel@54.2.0 deploy --prod --yes --token="$VERCEL_TOKEN"
