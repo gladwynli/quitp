@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "Untempted",
+    "slug": "untempted",
+    "scheme": "untempted",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#08080c",
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "org.untempted.app"
+    },
+    "android": {
+      "package": "org.untempted.app"
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "The Panic Button shows you yourself in the camera. Nothing is recorded or sent anywhere.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false
+        }
+      ],
+      "expo-font",
+      "expo-web-browser",
+      "expo-asset",
+      "expo-status-bar"
+    ]
+  }
+}

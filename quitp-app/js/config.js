@@ -12,3 +12,6 @@ const PAYMENTS_LIVE = true;
 /* The address people can write to. Shown as Contact in Profile and on the Privacy and Terms pages.
    Leave empty to show no contact line. */
 const CONTACT_EMAIL = 'winninglogo@gmail.com';
+
+/* The mobile app (../mobile) reads the same settings. */
+if (typeof module !== 'undefined') module.exports = { SUPA_URL, SUPA_KEY, PAYMENTS_LIVE, CONTACT_EMAIL };

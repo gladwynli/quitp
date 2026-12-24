@@ -100,4 +100,4 @@ function makeMe(me, user, prev) {
   return made;
 }
 
-if (typeof module !== 'undefined') module.exports = { PRIVATE_KEYS, PLAN_LIST, validPlan, blankState, toServer, fromServer, makeSaver, isMember, membershipInfo, makeMe };
+if (typeof module !== 'undefined') module.exports = { PRIVATE_KEYS, PLAN_LIST, DEFAULT_PLAN, validPlan, blankState, toServer, fromServer, makeSaver, isMember, membershipInfo, makeMe };

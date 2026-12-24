@@ -326,4 +326,7 @@ function dayKey(t) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
-if (typeof module !== 'undefined') module.exports = { LESSONS, lessonClip, lessonClips };
+if (typeof module !== 'undefined') module.exports = {
+  DAY, HOUR, MIN, GOAL_DAYS, STAGES, DAY_NOTES, ORBS, QUIZ, SYMPTOMS, GOALS, EDU, BENEFITS, LESSONS, LESSON_ICONS, lessonClip, lessonClips,
+  PANIC_LINES, EXERCISES, SOUNDS, TRIGGERS, TRIGGER_RENAMED, mulberry32, dayKey,
+};
