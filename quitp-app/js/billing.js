@@ -2,10 +2,20 @@
 /* Membership: the paywall plans, the pay-to-enter gate, and the trip to Stripe Checkout and back.
    Who is a member is decided on the server (the Stripe webhook writes public.memberships). */
 
-const plansHTML = (picked, act) => `<div class="plans">${PLAN_LIST.map(([id, n, price, sub, badge]) =>
-  `<button class="plan ${picked === id ? 'on' : ''}" type="button" data-act="${act}" data-v="${id}">${badge ? `<em>${badge}</em>` : ''}<b>${n}</b><span class="price">${price}</span><small>${sub}</small></button>`).join('')}</div>`;
-
 let gatePlan = DEFAULT_PLAN;
+let gateSecond = false;      // back after leaving Checkout without paying: Lifetime at SECOND_PRICE (sync.js)
+
+const planPrice = id => (gateSecond && SECOND_PRICE[id]) || PLAN_LIST.find(p => p[0] === id)[2];
+
+const plansHTML = (picked, act) => `<div class="plans">${PLAN_LIST.map(([id, n, price, sub, badge]) => {
+  const low = gateSecond && SECOND_PRICE[id];
+  return `<button class="plan ${picked === id ? 'on' : ''}" type="button" data-act="${act}" data-v="${id}">${low ? '<em>Your price</em>' : badge ? `<em>${badge}</em>` : ''}<b>${n}</b><span class="price">${low || price}</span><small>${low ? `<s>${price}</s> · ` : ''}${sub}</small></button>`;
+}).join('')}</div>`;
+
+/* Right under the button, in readable type: the refund the Terms promise, then exactly what the chosen plan charges. */
+const chargeLine = id => `<b>Not for you? Full refund within 14 days.</b><br>${id === 'life'
+  ? `${planPrice('life')} once. No renewals.`
+  : `${planPrice('month')} today, then every month until you cancel in Profile.`}`;
 
 /* Run once the signed-in user's data is loaded. Resolves true when they may use the app;
    otherwise it has put the gate (or a redirect to Stripe) in front of it. */
@@ -17,6 +27,7 @@ async function checkMembership() {
   try { m = await DB.membership(); } catch (e) { return true; }      // can't reach the server: don't lock people out of their own data
   if (isMember(m)) { ME.member = m; return true; }
   ME.member = null;
+  gateSecond = secondOffer(m);
   if (back === 'success') return confirmPayment();
   showGate(back === 'cancel' ? 'Payment cancelled. Nothing was charged.' : '');
   return false;
@@ -43,16 +54,22 @@ async function confirmPayment() {
 
 function showGate(msg = '') {
   gatePlan = validPlan(S.plan);
+  const ahead = quitDate() > Date.now();
   closeAll();
+  /* The top repeats the plan step people have just seen, date and all. No "Free" as a headline: next to prices it reads as the cost. */
   openOverlay(authShell(`
-    <h1 class="display">Become a member</h1>
-    <p class="lead">Pick a plan to open Untempted.</p>
-    <ul class="paylist">${['The 30-day challenge, stage by stage', 'Live streak timer and orbs', 'Panic Button and breathing', 'Lessons, journal and Unwrapped'].map(t => `<li>${icon('check', 16)}${t}</li>`).join('')}</ul>
+    ${ahead
+      ? `<h1 class="display">${S.name ? esc(S.name) + ', your' : 'Your'} 30-day plan is ready.</h1>
+    <p class="lead">You could be free by</p><div class="plan-date">${fmtDate(quitDate())}</div>`
+      : `<h1 class="display">Keep your streak going</h1>
+    <p class="lead">Become a member to keep using Untempted.</p>`}
+    <ul class="paylist">${['The 30-day plan, one stage at a time', 'A streak you can watch grow', 'A Panic Button for the worst minute', 'Short lessons and a journal'].map(t => `<li>${icon('check', 16)}${t}</li>`).join('')}</ul>
     ${plansHTML(gatePlan, 'gate-plan')}
     <p class="errtx" role="alert">${esc(msg)}</p>
     <button class="btn violet" data-act="pay">Continue to payment</button>
-    <p class="muted sm">Secure checkout by Stripe. Subscriptions renew until you cancel.</p>
-    <button class="link" data-act="sign-out">Sign out</button>`), 'full auth gate locked');
+    <p class="charge">${chargeLine(gatePlan)}</p>
+    <p class="muted sm">Secure checkout by Stripe · <a class="link sm" href="/terms" target="_blank" rel="noopener">Terms</a> · <a class="link sm" href="/privacy" target="_blank" rel="noopener">Privacy</a></p>
+    <p class="muted sm">Paid on another account? <button class="link sm" data-act="sign-out">Sign out</button></p>`), 'full auth gate locked');
 }
 
 /* Sends the browser to Stripe Checkout for the chosen plan. */
@@ -86,7 +103,12 @@ async function changeRenewal(el, action, done) {
 }
 
 Object.assign(ACT, {
-  'gate-plan': el => { gatePlan = el.dataset.v; $$('.plan', el.closest('.ov')).forEach(b => b.classList.toggle('on', b === el)); },
+  'gate-plan': el => {
+    const ov = el.closest('.ov');
+    gatePlan = el.dataset.v;
+    $$('.plan', ov).forEach(b => b.classList.toggle('on', b === el));
+    $('.charge', ov).innerHTML = chargeLine(gatePlan);
+  },
   pay: async el => { el.disabled = true; await startCheckout(gatePlan); el.disabled = false; },
   membership: () => {
     const info = membershipInfo(ME && ME.member);

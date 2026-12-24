@@ -12,6 +12,10 @@ const PLAN_LIST = [['month', 'Monthly', '$9.99', 'Billed monthly', ''], ['life',
 const DEFAULT_PLAN = 'life';
 /* A plan saved before the list changed (the old yearly one) falls back to the default. */
 const validPlan = p => PLAN_LIST.some(x => x[0] === p) ? p : DEFAULT_PLAN;
+/* Second offer: someone who opened Checkout before and didn't pay has a memberships row still at 'none'.
+   They see these prices; the server applies the same rule (secondOffer in stripe.ts) to the price it charges. */
+const SECOND_PRICE = { life: '$39' };
+const secondOffer = m => !!m && m.status === 'none';
 
 function blankState() {
   const now = Date.now();
@@ -100,4 +104,4 @@ function makeMe(me, user, prev) {
   return made;
 }
 
-if (typeof module !== 'undefined') module.exports = { PRIVATE_KEYS, PLAN_LIST, DEFAULT_PLAN, validPlan, blankState, toServer, fromServer, makeSaver, isMember, membershipInfo, makeMe };
+if (typeof module !== 'undefined') module.exports = { PRIVATE_KEYS, PLAN_LIST, DEFAULT_PLAN, validPlan, SECOND_PRICE, secondOffer, blankState, toServer, fromServer, makeSaver, isMember, membershipInfo, makeMe };

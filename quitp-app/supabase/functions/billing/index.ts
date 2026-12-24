@@ -2,7 +2,7 @@
 // { action: 'cancel' } stops any running subscription at once (used before an account is deleted).
 // { action: 'end' } stops it at the end of the paid period; { action: 'resume' } undoes that. Both → { membership }.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { endsAtPeriodEnd, periodEnd, PLANS, stripe } from '../_shared/stripe.ts';
+import { endsAtPeriodEnd, periodEnd, PLANS, secondOffer, stripe } from '../_shared/stripe.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const admin = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -58,7 +58,9 @@ Deno.serve(async (req) => {
       if (!plan) return reply({ error: 'bad_plan' }, 400);
       if (row && ['active', 'trialing'].includes(row.status)) return reply({ error: 'already_member' }, 409);
 
-      const prices = await stripe('GET', '/prices', { lookup_keys: [plan.lookup], active: true, limit: 1 });
+      // Back for a second try: the lower price, when the plan has one. Decided here, never by the browser.
+      const second = plan.second && secondOffer(row) ? plan.second : null;
+      const prices = await stripe('GET', '/prices', { lookup_keys: [second ?? plan.lookup], active: true, limit: 1 });
       const price = prices.data?.[0];
       if (!price) return reply({ error: 'price_missing' }, 500);
 
@@ -70,7 +72,7 @@ Deno.serve(async (req) => {
       }
 
       const site = origin && SITES.includes(origin) ? origin : SITES[0];
-      const meta = { user_id: user.id, plan: input.plan };
+      const meta = { user_id: user.id, plan: input.plan!, ...(second ? { offer: 'second' } : {}) };
       const session = await stripe('POST', '/checkout/sessions', {
         mode: plan.mode,
         customer,

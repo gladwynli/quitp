@@ -7,7 +7,7 @@
 // Prints the webhook signing secret once, when the webhook is first created.
 
 const KEY = process.env.STRIPE_SECRET_KEY;
-const hookUrl = process.argv[2];
+const hookUrl = process.argv.slice(2).find(a => !a.startsWith('--'));   // not "--live"
 if (!KEY) { console.error('Set STRIPE_SECRET_KEY'); process.exit(1); }
 if (/^(sk|rk)_live_/.test(KEY) && !process.argv.includes('--live')) { console.error('That is a live key. Pass --live if you mean it.'); process.exit(1); }
 
@@ -32,6 +32,8 @@ async function stripe(method, path, params = {}) {
 const PRICES = [
   { lookup: 'quitp_month', nickname: 'Monthly', amount: 999, recurring: { interval: 'month' } },
   { lookup: 'quitp_life', nickname: 'Lifetime', amount: 4900 },
+  // Lifetime for someone who opened Checkout before and didn't pay (billing picks it; the app shows SECOND_PRICE).
+  { lookup: 'quitp_life_second', nickname: 'Lifetime, second offer', amount: 3900 },
 ];
 const RETIRED = ['quitp_year'];                    // no longer on sale: switched off if found
 

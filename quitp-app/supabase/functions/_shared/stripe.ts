@@ -45,11 +45,16 @@ export async function verifyWebhook(raw: string, header: string | null, secret: 
   });
 }
 
-/** Price lookup keys, created by scripts/stripe-setup.mjs. */
-export const PLANS: Record<string, { lookup: string; mode: 'subscription' | 'payment' }> = {
+/** Price lookup keys, created by scripts/stripe-setup.mjs. `second` is the lower price for someone who has
+ *  opened Checkout before and not paid (the app shows the same rule: SECOND_PRICE in js/sync.js). */
+export const PLANS: Record<string, { lookup: string; mode: 'subscription' | 'payment'; second?: string }> = {
   month: { lookup: 'quitp_month', mode: 'subscription' },
-  life: { lookup: 'quitp_life', mode: 'payment' },
+  life: { lookup: 'quitp_life', mode: 'payment', second: 'quitp_life_second' },
 };
+
+/** Has opened Checkout before (that made their Stripe customer) and never paid: gets the plan's second price. */
+export const secondOffer = (row: { stripe_customer_id?: string | null; status?: string } | null) =>
+  !!row?.stripe_customer_id && row.status === 'none';
 
 /** True once a subscription is set to stop at the end of the paid period. Newer Stripe API versions also report it as cancel_at. */
 export function endsAtPeriodEnd(sub: any): boolean {

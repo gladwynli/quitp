@@ -846,6 +846,13 @@ button.trail-node:focus-visible { outline: 2px solid #fff; outline-offset: 2px; 
 
 /* ---------- membership gate ---------- */
 .auth-card .plans { width: 100%; margin-top: 4px; }
+/* What the chosen plan charges: readable, not small print. */
+.charge { font-size: 15px; line-height: 1.45; color: rgba(255, 255, 255, .86); }
+.charge b { color: #fff; }
+.plan small s { opacity: .8; }
+/* Keep the button and the refund line in view on small phones: a smaller date pill, and no empty error line. */
+.gate .plan-date { font-size: 24px; padding: 6px 18px; }
+.gate .errtx:empty { display: none; }
 
 /* ---------- relapse: quiet link, kept totals, undo toast ---------- */
 .relapse-btn { display: flex; align-items: center; justify-content: center; gap: 7px; width: fit-content; height: 38px; margin: 14px auto 0; padding: 0 18px; border-radius: 99px; background: var(--card2); border: 1px solid var(--line); font-weight: 600; font-size: 14px; color: rgba(255, 255, 255, .86); transition: background .15s, border-color .15s, transform .12s; }

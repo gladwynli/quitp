@@ -155,6 +155,15 @@ test('a plan saved before the list changed (the old yearly one) falls back to th
   assert.equal(fromServer({ plan: 'year' }, '2026-12-10T00:00:00Z').plan, blankState().plan);
 });
 
+test('second offer: only someone who opened Checkout and never paid, and only on Lifetime', () => {
+  const { secondOffer, SECOND_PRICE } = require('../js/sync.js');
+  assert.equal(secondOffer(null), false);                                    // never opened Checkout
+  assert.equal(secondOffer({ plan: null, status: 'none' }), true);           // opened it, didn't pay
+  assert.equal(secondOffer({ plan: 'month', status: 'canceled' }), false);   // paid before
+  assert.equal(secondOffer({ plan: 'life', status: 'active' }), false);
+  assert.deepEqual(Object.keys(SECOND_PRICE), ['life']);
+});
+
 test('membershipInfo: a lifetime membership is kept for good', () => {
   const { membershipInfo } = require('../js/sync.js');
   assert.deepEqual(membershipInfo({ plan: 'life', status: 'active', current_period_end: null }), { name: 'Lifetime', kind: 'life', until: null });
