@@ -93,12 +93,18 @@ export function todoItems() {
 
 /* ---------- saving ---------- */
 const PENDING_KEY = 'quitp.pending';
-const cacheKey = id => 'quitp.v2:' + id;
+const CACHE = 'quitp.v2:', cacheKey = id => CACHE + id;
 const cache = () => AsyncStorage.setItem(cacheKey(app.ME.id), JSON.stringify(app.S)).catch(() => {});
-const SAVER = makeSaver((data, expected) => DB.saveState(data, expected), {
-  onConflict: () => reloadMe('Updated from your other device'),
-  onError: () => toast('Couldn’t save. Will retry.'),
-});
+/* One saver per signed-in stretch. forget() swaps in a new one, and the old one can no longer send: whatever it still held
+   belongs to the account that just left and must never be written into the next one. */
+function newSaver() {
+  const mine = makeSaver(async (data, expected) => (mine === SAVER ? DB.saveState(data, expected) : expected), {
+    onConflict: () => { if (mine === SAVER) reloadMe('Updated from your other device'); },
+    onError: () => { if (mine === SAVER) toast('Couldn’t save. Will retry.'); },
+  });
+  return mine;
+}
+let SAVER = newSaver();
 export function save() {
   if (app.ME) {
     cache();
@@ -235,14 +241,17 @@ export async function finishOnboarding(a) {
 export function leaveOnboarding() { show('home'); }
 
 /* ---------- account ---------- */
-function forget() {
-  if (app.ME) AsyncStorage.removeItem(cacheKey(app.ME.id)).catch(() => {});
-  app.ME = null; app.S = blankState(); app.tab = 'home'; clearPending();
+/* Takes everything personal off this phone. It looks for saved copies by name rather than by app.ME, which isn't set
+   when the app was opened offline. */
+async function forget() {
+  SAVER = newSaver();
+  app.ME = null; app.S = blankState(); app.tab = 'home';
+  try { await AsyncStorage.multiRemove((await AsyncStorage.getAllKeys()).filter(k => k.startsWith(CACHE) || k === PENDING_KEY)); } catch (e) { /* storage unavailable */ }
 }
 export async function signOut() {
   await commitReset();
   try { await SAVER.flush(); await DB.signOut(); } catch (e) { /* signing out anyway */ }
-  forget(); showSignIn('returning');
+  await forget(); showSignIn('returning');
 }
 export async function changeUsername(raw) {
   const u = raw.trim().toLowerCase();
@@ -252,16 +261,12 @@ export async function changeUsername(raw) {
   return true;
 }
 export async function deleteAccount() {
-  const m = app.ME.member;
-  if (m === undefined) {                                     // never loaded: find out, or a running subscription would keep charging
-    try { const row = await DB.membership(); app.ME.member = isMember(row) ? row : null; } catch (e) { return toast('Couldn’t delete. Try again.'); }
-  }
-  if (app.ME.member && app.ME.member.plan !== 'life') {
-    try { await DB.billing('cancel'); } catch (e) { return toast('Couldn’t cancel your membership. Try again.'); }
-  }
+  /* Always asked, whatever this phone believes about the membership: an overdue subscription doesn't count as a member but
+     would keep charging. The server does nothing when there is nothing to cancel. */
+  try { await DB.billing('cancel'); } catch (e) { return toast('Couldn’t check your membership. Try again.'); }
   try { await DB.deleteMe(); } catch (e) { return toast('Couldn’t delete. Try again.'); }
   try { await DB.signOut(); } catch (e) { /* session already gone */ }
-  forget(); startOnboarding(); toast('Your account was deleted');
+  await forget(); startOnboarding(); toast('Your account was deleted');
 }
 export async function changeRenewal(action) {
   try { app.ME.member = (await DB.billing(action)).membership; } catch (e) { toast('Couldn’t update your membership. Try again.'); return false; }
