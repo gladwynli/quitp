@@ -77,6 +77,8 @@ Deno.serve(async (req) => {
         client_reference_id: user.id,
         line_items: [{ price: price.id, quantity: 1 }],
         metadata: meta,
+        // Promo codes work on Lifetime only: on Monthly, a one-time code would run out and the card would be charged.
+        ...(plan.mode === 'payment' ? { allow_promotion_codes: true } : {}),
         ...(plan.mode === 'subscription' ? { subscription_data: { metadata: meta } } : { payment_intent_data: { metadata: meta } }),
         success_url: `${site}/?checkout=success`,
         cancel_url: `${site}/?checkout=cancel`,

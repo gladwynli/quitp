@@ -42,7 +42,8 @@ Deno.serve(async (req) => {
   try {
     if (event.type === 'checkout.session.completed') {
       const userId = obj.client_reference_id ?? obj.metadata?.user_id;
-      if (userId && obj.mode === 'payment' && obj.payment_status === 'paid') {
+      // 'no_payment_required' is a promo code that took the price to zero.
+      if (userId && obj.mode === 'payment' && ['paid', 'no_payment_required'].includes(obj.payment_status)) {
         await save(userId, { plan: 'life', status: 'active', stripe_customer_id: obj.customer, current_period_end: null, cancel_at_period_end: false });
       } else if (userId && obj.mode === 'subscription' && obj.subscription) {
         await onSubscription(await stripe('GET', `/subscriptions/${obj.subscription}`));
