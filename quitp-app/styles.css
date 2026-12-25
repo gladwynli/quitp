@@ -424,10 +424,18 @@ a.item { color: inherit; text-decoration: none; }
 .trail line { stroke: rgba(255, 255, 255, .16); stroke-width: 3; stroke-linecap: round; }
 .trail line.walked { stroke: var(--violet); }
 .trail-node { position: absolute; transform: translate(-50%, -50%); width: 10.556%; aspect-ratio: 1; padding: 0; border-radius: 50%; display: grid; place-items: center; background: none; border: 1.5px solid rgba(255, 255, 255, .16); color: var(--muted); font-size: 3.9cqw; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
-.trail-node.mile { border-color: var(--violet2); color: var(--violet2); }
 .trail-node.done { background: var(--violet); border-color: var(--violet); color: #fff; }
-.trail-node.done.mile { border-color: var(--violet2); }
 .trail-node.now { background: #fff; border-color: #fff; color: #14121c; }
+/* A day that unlocks an orb shows the orb, a little larger than a plain stop: lit once earned, ringed while it is
+   the next one, grey until then. The day's number stays on top. */
+.trail-node.orbstop { width: 13.2%; border: 0; background: none; color: #fff; font-weight: 800; text-shadow: 0 1px 4px rgba(0, 0, 0, .75), 0 0 2px rgba(0, 0, 0, .6); z-index: 1; }
+.trail-node.orbstop .orb { position: absolute; inset: 0; }
+.trail-node.orbstop b { position: relative; font-weight: inherit; }
+.trail-node.orbstop.locked { color: rgba(255, 255, 255, .72); }
+.trail-node.orbstop.locked .orb::before { display: none; }           /* no swirl: it shows as a grey smudge past the edge */
+.trail-node.orbstop.next { box-shadow: 0 0 0 2px var(--violet2); }   /* the ring is on the stop, so the orb's dimming doesn't dull it */
+.trail-node.orbstop.next .orb { filter: saturate(.55) brightness(.6); box-shadow: none; }
+.trail-node.orbstop.now { box-shadow: 0 0 0 2.5px #fff; }            /* today lands on an orb's day: the ring turns white */
 button.trail-node { cursor: pointer; }
 button.trail-node:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .trail-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; margin-top: 14px; font-size: 13px; color: var(--muted); }
@@ -435,7 +443,7 @@ button.trail-node:focus-visible { outline: 2px solid #fff; outline-offset: 2px; 
 .trail-key i { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .16); }
 .trail-key i.done { background: var(--violet); border-color: var(--violet); }
 .trail-key i.now { background: #fff; border-color: #fff; }
-.trail-key i.mile { border-color: var(--violet2); }
+.trail-key i.orbk { border: 0; background: radial-gradient(circle at 32% 26%, #fff, var(--violet2) 45%, #2b1273); }
 .orb.dim { filter: grayscale(1) brightness(.5); box-shadow: none; }
 /* ---------- lesson: one card at a time ---------- */
 /* --h is the lesson's hue, set on the overlay. Only the small labels and the dot for the current card take it; the rest stays plain. */
@@ -949,6 +957,11 @@ button.trail-node:focus-visible { outline: 2px solid #fff; outline-offset: 2px; 
 .ch-day span { font-family: var(--round); font-weight: 700; font-size: 20px; color: var(--muted); }
 .ch-focus { font-size: 15px; color: rgba(255, 255, 255, .86); }
 .ch-focus b { color: #fff; }
+/* The orb being worked toward and how many days off it is. Opens the orbs page. */
+.ch-nextorb { display: flex; align-items: center; gap: 12px; justify-self: start; margin-top: 4px; text-align: left; }
+.ch-nextorb .orb { flex: none; }
+.ch-nextorb b { display: block; font-family: var(--round); font-weight: 800; font-size: 19px; line-height: 1.2; }
+.ch-nextorb small { color: var(--muted); font-size: 14px; }
 .ch-next .row { align-items: center; }
 .s-challenge .list.flat .item { background: rgba(255, 255, 255, .04); }
 @media (min-width: 900px) {

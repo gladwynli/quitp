@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { quizScore, scoreBand, timerParts, nextCelebration, commonMood, thirdTask, orbProgress, timeToGo, pactView } = require('../js/logic.js');
+const { quizScore, scoreBand, timerParts, nextCelebration, commonMood, thirdTask, orbProgress, timeToGo, pactView, pathStop } = require('../js/logic.js');
 
 const MIN = 6e4, HOUR = 36e5, DAY = 864e5;
 
@@ -225,3 +225,40 @@ test('pactView: thirty full days completes it, and the day stops at 30', () => {
   assert.equal(v.pct, 100);
   assert.equal(pactView(pact(29.9, [['gladwyn', 40, null, true], ['jake', 31]]), NOW, '2026-12-25').done, false);
 });
+
+/* ---------- pathStop: what one stop on the 30-day path shows ---------- */
+{
+  const ORBS = require('../js/data.js').ORBS;
+  const stop = (n, d) => pathStop(n, d, 30, ORBS);
+  const orbDays = d => { const out = { earned: [], next: [], locked: [] }; for (let n = 1; n <= 30; n++) { const s = stop(n, d); if (s.orb) out[s.state].push(n); } return out; };
+
+  test('pathStop: an orb sits on the day it unlocks, and on no other day', () => {
+    assert.deepStrictEqual(Array.from({ length: 30 }, (_, i) => i + 1).filter(n => stop(n, 0).orb), [1, 3, 7, 10, 14, 21, 30]);
+    assert.strictEqual(stop(7, 0).orb.days, 7);
+    assert.strictEqual(stop(2, 0).orb, undefined);
+    assert.strictEqual(stop(2, 0).state, null);
+  });
+
+  test('pathStop: day 5 has two orbs earned, the day-7 one next, the rest locked', () => {
+    assert.deepStrictEqual(orbDays(4), { earned: [1, 3], next: [7], locked: [10, 14, 21, 30] });
+    assert.deepStrictEqual([stop(4, 4).done, stop(4, 4).here], [true, false]);
+    assert.deepStrictEqual([stop(5, 4).done, stop(5, 4).here], [false, true]);
+    assert.deepStrictEqual([stop(6, 4).done, stop(6, 4).here], [false, false]);
+  });
+
+  test('pathStop: when today lands on an orb’s day the stop is both today and the next orb', () => {
+    const s = stop(7, 6);                       // day 7: six full days done, the 7-day orb not earned yet
+    assert.deepStrictEqual([s.done, s.here, s.state], [false, true, 'next']);
+    const first = stop(1, 0);                   // day 1
+    assert.deepStrictEqual([first.done, first.here, first.state], [false, true, 'next']);
+    assert.deepStrictEqual([stop(7, 7).done, stop(7, 7).here, stop(7, 7).state], [true, false, 'earned']);
+  });
+
+  test('pathStop: once the 30 days are done every orb is earned and no stop is today', () => {
+    for (const d of [30, 31, 75]) {
+      assert.deepStrictEqual(orbDays(d), { earned: [1, 3, 7, 10, 14, 21, 30], next: [], locked: [] });
+      assert.ok(Array.from({ length: 30 }, (_, i) => stop(i + 1, d)).every(s => s.done && !s.here));
+    }
+    assert.deepStrictEqual(orbDays(29), { earned: [1, 3, 7, 10, 14, 21], next: [30], locked: [] });   // day 30 itself
+  });
+}

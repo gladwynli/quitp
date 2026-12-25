@@ -105,4 +105,14 @@ function pactView(p, now, todayKey, goal = 30) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { quizScore, scoreBand, SCORE_BANDS, timerParts, nextCelebration, commonMood, thirdTask, orbProgress, timeToGo, PACT_SEATS, pactView };
+/* What one stop on the 30-day path shows. n: the stop's day; d: full days free; orbs: ORBS.
+   → { done, here, orb, state }. done: that day is behind them; here: it is today. orb: the orb that unlocks when
+   day n is finished, if one does; its state is 'earned', 'next' (the one being worked toward) or 'locked'.
+   A stop can be today and the next orb at once: on day 7 the 7-day orb is still a day away. */
+function pathStop(n, d, goal, orbs) {
+  const done = d >= n, here = d < goal && n === d + 1;
+  const orb = orbs.find(o => o.days === n);
+  return { done, here, orb, state: !orb ? null : done ? 'earned' : orb === orbs.find(o => o.days > d) ? 'next' : 'locked' };
+}
+
+if (typeof module !== 'undefined') module.exports = { quizScore, scoreBand, SCORE_BANDS, timerParts, nextCelebration, commonMood, thirdTask, orbProgress, timeToGo, PACT_SEATS, pactView, pathStop };

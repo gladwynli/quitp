@@ -84,8 +84,9 @@ const ICONS = {
 const TAP = 'role="button" tabindex="0"';
 const icon = (n, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 
+/* size: a number of pixels, or any CSS length ('13.2cqw'). */
 function orbHTML(o, size, cls = '') {
-  return `<div class="orb ${cls}" style="--c1:${o.c[0]};--c2:${o.c[1]};--c3:${o.c[2]};--size:${size}px"></div>`;
+  return `<div class="orb ${cls}" style="--c1:${o.c[0]};--c2:${o.c[1]};--c3:${o.c[2]};--size:${typeof size === 'number' ? size + 'px' : size}"></div>`;
 }
 
 function memberCard(days) {
@@ -220,31 +221,32 @@ function nextOrbCard() {
 
 /* The four stages of the challenge, with the orbs unlocked along the way. */
 /* The path: 30 numbered stops in rows of six. Each row runs the other way to the one above, so the line
-   goes across, drops down, and comes back. Stops you have reached open that day's note. */
+   goes across, drops down, and comes back. Stops you have reached open that day's note. A day that unlocks
+   an orb shows the orb itself: lit once earned, ringed while it is the next one, grey until then. */
 function challengePath() {
-  const d = streakDays(), now = challengeDone() ? 0 : challengeDay();
+  const d = streakDays();
   const W = 360, H = 324, X0 = 34, STEP = (W - 2 * X0) / 5, Y0 = 34, GAP = 64, RAD = 19;      // drawing units; the box scales as one piece
-  const miles = STAGES.map(st => st[1]);
   const pos = k => { const r = Math.floor(k / 6), j = k % 6; return [X0 + (r % 2 ? 5 - j : j) * STEP, Y0 + r * GAP]; };
   const f = v => v.toFixed(1);
   let lines = '', stops = '';
   for (let k = 0; k < GOAL_DAYS; k++) {
-    const n = k + 1, [x, y] = pos(k), done = d >= n, here = n === now;
+    const n = k + 1, [x, y] = pos(k), { done, here, orb, state } = pathStop(n, d, GOAL_DAYS, ORBS);
     if (k < GOAL_DAYS - 1) {                                    // the piece of line from this stop to the next, edge to edge
       const [x2, y2] = pos(k + 1), dx = Math.sign(x2 - x) * RAD, dy = Math.sign(y2 - y) * RAD;
       lines += `<line class="${d >= n ? 'walked' : ''}" x1="${f(x + dx)}" y1="${f(y + dy)}" x2="${f(x2 - dx)}" y2="${f(y2 - dy)}"/>`;
     }
-    const cls = `trail-node ${done ? 'done' : here ? 'now' : ''} ${miles.includes(n) ? 'mile' : ''}`;
+    const cls = `trail-node ${done ? 'done' : here ? 'now' : ''} ${orb ? `orbstop ${state}` : ''}`;
     const at = `style="left:${f(x / W * 100)}%;top:${f(y / H * 100)}%"`;
-    const what = `Day ${n}${done ? ', done' : here ? ', today' : ', locked'}`;
-    stops += done || here ? `<button type="button" class="${cls}" ${at} data-act="open-day" data-day="${n}" aria-label="${what}. Read this day’s note">${n}</button>`
-      : `<span class="${cls}" ${at} title="${what}">${n}</span>`;
+    const what = `Day ${n}${done ? ', done' : here ? ', today' : ', locked'}${!orb ? '' : state === 'earned' ? `, ${orb.name} orb unlocked` : `, unlocks the ${orb.name} orb`}`;
+    const face = orb ? `${orbHTML(orb, '13.2cqw', state === 'locked' ? 'still dim' : 'still')}<b>${n}</b>` : n;      // 13.2cqw: the stop's own width (see .orbstop)
+    stops += done || here ? `<button type="button" class="${cls}" ${at} data-act="open-day" data-day="${n}" aria-label="${what}. Read this day’s note">${face}</button>`
+      : `<span class="${cls}" ${at} title="${what}">${face}</span>`;
   }
   return `<div class="trail">
     <svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${lines}</svg>
     ${stops}
   </div>
-  <div class="trail-key"><span><i class="done"></i>Done</span><span><i class="now"></i>Today</span><span><i class="mile"></i>Milestone</span></div>`;
+  <div class="trail-key"><span><i class="done"></i>Done</span><span><i class="now"></i>Today</span><span><i class="orbk"></i>New orb</span></div>`;
 }
 
 /* Five faces, one tap. `picked` is 1 to 5, or nothing. */
@@ -316,6 +318,7 @@ function challengeScreen() {
         <div class="ch-day"><b>Day ${challengeDay()}</b><span>of ${GOAL_DAYS}</span></div>
         <div class="bar"><i style="width:${rewirePct()}%"></i></div>
         <p class="ch-focus">${DAY_NOTES[challengeDay() - 1]}</p>
+        ${next ? `<button type="button" class="ch-nextorb" data-act="open-orbs">${orbHTML(next, 44, 'still')}<span><b>${next.name} in ${next.days - d} ${plural(next.days - d)}</b><small>Your next orb</small></span></button>` : ''}
         <p class="muted sm">Free by <b>${fmtDate(quitDate(), { month: 'short', day: 'numeric' })}</b>. A relapse restarts the count.</p>
       </div>`;
 
