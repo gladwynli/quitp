@@ -67,8 +67,8 @@ function showGate(msg = '') {
     <p class="errtx" role="alert">${esc(msg)}</p>
     <button class="btn violet" data-act="pay">Continue to payment</button>
     <p class="charge">${chargeLine(gatePlan)}</p>
-    <button class="btn ghost code-open" data-act="gate-code">I have a code</button>
     <p class="muted sm">Secure checkout by Stripe · <a class="link sm" href="/terms" target="_blank" rel="noopener">Terms</a> · <a class="link sm" href="/privacy" target="_blank" rel="noopener">Privacy</a></p>
+    <p class="muted sm"><button class="link sm" data-act="gate-code">I have a code</button></p>
     <p class="muted sm">Paid on another account? <button class="link sm" data-act="sign-out">Sign out</button></p>`), 'full auth gate locked');
 }
 
@@ -128,7 +128,7 @@ Object.assign(ACT, {
   },
   pay: async el => { el.disabled = true; await startCheckout(gatePlan); el.disabled = false; },
   'gate-code': el => {
-    el.outerHTML = `<form id="codeForm" class="code-row"><input id="gateCode" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Code"><button class="btn ghost">Apply</button></form><p class="errtx" id="codeErr" role="alert"></p>`;
+    el.closest('p').outerHTML = `<form id="codeForm" class="code-row"><input id="gateCode" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Code"><button class="btn ghost">Apply</button></form><p class="errtx" id="codeErr" role="alert"></p>`;
     $('#gateCode').focus();
   },
   membership: () => {

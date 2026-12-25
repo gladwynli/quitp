@@ -853,10 +853,8 @@ button.trail-node:focus-visible { outline: 2px solid #fff; outline-offset: 2px; 
 /* Keep the button and the refund line in view on small phones: a smaller date pill, and no empty error line. */
 .gate .plan-date { font-size: 24px; padding: 6px 18px; }
 .gate .errtx:empty { display: none; }
-/* "I have a code" on the gate: a second, quieter button under the charge line, as wide as the pay button so
-   it is hard to miss. Tapped, it becomes a field and Apply on one row of the same width. */
-.auth-card .code-open { min-height: 48px; margin-top: 4px; font-size: 15px; border: 1px solid rgba(255, 255, 255, .22); }
-.auth-card form.code-row { flex-direction: row; gap: 8px; margin-top: 4px; }
+/* "I have a code" on the gate is a small link. Tapped, it becomes a field and its button on one short row. */
+.auth-card form.code-row { flex-direction: row; gap: 8px; max-width: 300px; }
 .auth-card .code-row .btn { width: auto; min-height: 48px; margin-top: 0; padding: 0 22px; font-size: 15px; }
 
 /* ---------- relapse: quiet link, kept totals, undo toast ---------- */
