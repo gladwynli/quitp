@@ -853,6 +853,9 @@ button.trail-node:focus-visible { outline: 2px solid #fff; outline-offset: 2px; 
 /* Keep the button and the refund line in view on small phones: a smaller date pill, and no empty error line. */
 .gate .plan-date { font-size: 24px; padding: 6px 18px; }
 .gate .errtx:empty { display: none; }
+/* "Have a code?" on the gate, once opened: the field and its button on one short row. */
+.auth-card form.code-row { flex-direction: row; gap: 8px; max-width: 300px; }
+.auth-card .code-row .btn { width: auto; min-height: 48px; margin-top: 0; padding: 0 22px; font-size: 15px; }
 
 /* ---------- relapse: quiet link, kept totals, undo toast ---------- */
 .relapse-btn { display: flex; align-items: center; justify-content: center; gap: 7px; width: fit-content; height: 38px; margin: 14px auto 0; padding: 0 18px; border-radius: 99px; background: var(--card2); border: 1px solid var(--line); font-weight: 600; font-size: 14px; color: rgba(255, 255, 255, .86); transition: background .15s, border-color .15s, transform .12s; }

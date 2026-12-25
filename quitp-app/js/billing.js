@@ -3,19 +3,18 @@
    Who is a member is decided on the server (the Stripe webhook writes public.memberships). */
 
 let gatePlan = DEFAULT_PLAN;
-let gateSecond = false;      // back after leaving Checkout without paying: Lifetime at SECOND_PRICE (sync.js)
+let gateSecond = false;      // back after leaving Checkout without paying: a plan's SECOND_PRICE, if it has one (sync.js)
 
-const planPrice = id => (gateSecond && SECOND_PRICE[id]) || PLAN_LIST.find(p => p[0] === id)[2];
+/* What the plan charges each period (Yearly's card shows it per month, so this is not the price on the card). */
+const planCharge = id => (gateSecond && SECOND_PRICE[id]) || PLAN_LIST.find(p => p[0] === id)[5];
 
-const plansHTML = (picked, act) => `<div class="plans">${PLAN_LIST.map(([id, n, price, sub, badge]) => {
+const plansHTML = (picked, act) => `<div class="plans">${PLAN_LIST.map(([id, n, price, sub, badge, , was]) => {
   const low = gateSecond && SECOND_PRICE[id];
-  return `<button class="plan ${picked === id ? 'on' : ''}" type="button" data-act="${act}" data-v="${id}">${low ? '<em>Your price</em>' : badge ? `<em>${badge}</em>` : ''}<b>${n}</b><span class="price">${low || price}</span><small>${low ? `<s>${price}</s> · ` : ''}${sub}</small></button>`;
+  return `<button class="plan ${picked === id ? 'on' : ''}" type="button" data-act="${act}" data-v="${id}">${low ? '<em>Your price</em>' : badge ? `<em>${badge}</em>` : ''}<b>${n}</b><span class="price">${low || price}</span><small>${low ? `<s>${price}</s> · ` : was ? `<s>${was}</s> ` : ''}${sub}</small></button>`;
 }).join('')}</div>`;
 
 /* Right under the button, in readable type: the refund the Terms promise, then exactly what the chosen plan charges. */
-const chargeLine = id => `<b>Not for you? Full refund within 14 days.</b><br>${id === 'life'
-  ? `${planPrice('life')} once. No renewals.`
-  : `${planPrice('month')} today, then every month until you cancel in Profile.`}`;
+const chargeLine = id => `<b>Not for you? Full refund within 14 days.</b><br>${planCharge(id)} today, then every ${id === 'year' ? 'year' : 'month'} until you cancel in Profile.`;
 
 /* Run once the signed-in user's data is loaded. Resolves true when they may use the app;
    otherwise it has put the gate (or a redirect to Stripe) in front of it. */
@@ -69,8 +68,26 @@ function showGate(msg = '') {
     <button class="btn violet" data-act="pay">Continue to payment</button>
     <p class="charge">${chargeLine(gatePlan)}</p>
     <p class="muted sm">Secure checkout by Stripe · <a class="link sm" href="/terms" target="_blank" rel="noopener">Terms</a> · <a class="link sm" href="/privacy" target="_blank" rel="noopener">Privacy</a></p>
+    <p class="muted sm">Have a code? <button class="link sm" data-act="gate-code">Enter it</button></p>
     <p class="muted sm">Paid on another account? <button class="link sm" data-act="sign-out">Sign out</button></p>`), 'full auth gate locked');
 }
+
+/* A code that makes membership free (FOUNDER). The server checks it with Stripe and opens a Checkout that totals $0;
+   finishing that gives the one-off membership, kept for good. Stripe counts the uses. */
+async function applyCode(form) {
+  const code = form.gateCode.value.trim(), btn = $('button', form), err = $('#codeErr');
+  if (!code) return form.gateCode.focus();
+  btn.disabled = true; err.textContent = '';
+  try {
+    const { url } = await DB.billing('checkout', null, code);
+    location.href = url;
+  } catch (e) {
+    if (e.message === 'already_member') return checkMembership();
+    btn.disabled = false;
+    err.textContent = e.message === 'bad_code' ? 'That code isn’t valid.' : 'Couldn’t check that code. Try again.';
+  }
+}
+document.addEventListener('submit', e => { if (e.target.id === 'codeForm') { e.preventDefault(); applyCode(e.target); } });
 
 /* Sends the browser to Stripe Checkout for the chosen plan. */
 async function startCheckout(plan) {
@@ -110,6 +127,10 @@ Object.assign(ACT, {
     $('.charge', ov).innerHTML = chargeLine(gatePlan);
   },
   pay: async el => { el.disabled = true; await startCheckout(gatePlan); el.disabled = false; },
+  'gate-code': el => {
+    el.closest('p').outerHTML = `<form id="codeForm" class="code-row"><input id="gateCode" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Code"><button class="btn ghost">Apply</button></form><p class="errtx" id="codeErr" role="alert"></p>`;
+    $('#gateCode').focus();
+  },
   membership: () => {
     const info = membershipInfo(ME && ME.member);
     if (!info || info.kind === 'life') return;

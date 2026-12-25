@@ -1,8 +1,9 @@
 // Called by the signed-in app. { action: 'checkout', plan } → { url } of a Stripe Checkout page.
+// { action: 'checkout', code } is for a code that makes membership free: the Checkout it opens totals $0.
 // { action: 'cancel' } stops any running subscription at once (used before an account is deleted).
 // { action: 'end' } stops it at the end of the paid period; { action: 'resume' } undoes that. Both → { membership }.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { endsAtPeriodEnd, periodEnd, PLANS, secondOffer, stripe } from '../_shared/stripe.ts';
+import { endsAtPeriodEnd, freeCode, periodEnd, PLANS, secondOffer, stripe } from '../_shared/stripe.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const admin = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -30,7 +31,7 @@ Deno.serve(async (req) => {
   const user = auth?.user;
   if (!user) return reply({ error: 'not_signed_in' }, 401);
 
-  let input: { action?: string; plan?: string };
+  let input: { action?: string; plan?: string; code?: string };
   try { input = await req.json(); } catch { return reply({ error: 'bad_request' }, 400); }
 
   const { data: row, error: readErr } = await admin.from('memberships').select('*').eq('user_id', user.id).maybeSingle();
@@ -54,12 +55,18 @@ Deno.serve(async (req) => {
     }
 
     if (input.action === 'checkout') {
-      const plan = PLANS[input.plan ?? ''];
+      // A code that makes it free buys the one-off membership (kept for good) at $0. A code on Monthly or Yearly
+      // would only cover the first payment, and the card would be charged when it renewed.
+      const code = typeof input.code === 'string' ? input.code.trim() : '';
+      const planId = code ? 'life' : input.plan ?? '';
+      const plan = PLANS[planId];
       if (!plan) return reply({ error: 'bad_plan' }, 400);
       if (row && ['active', 'trialing'].includes(row.status)) return reply({ error: 'already_member' }, 409);
+      const promo = code ? await freeCode(code) : null;
+      if (code && !promo) return reply({ error: 'bad_code' }, 400);
 
       // Back for a second try: the lower price, when the plan has one. Decided here, never by the browser.
-      const second = plan.second && secondOffer(row) ? plan.second : null;
+      const second = !promo && plan.second && secondOffer(row) ? plan.second : null;
       const prices = await stripe('GET', '/prices', { lookup_keys: [second ?? plan.lookup], active: true, limit: 1 });
       const price = prices.data?.[0];
       if (!price) return reply({ error: 'price_missing' }, 500);
@@ -72,15 +79,16 @@ Deno.serve(async (req) => {
       }
 
       const site = origin && SITES.includes(origin) ? origin : SITES[0];
-      const meta = { user_id: user.id, plan: input.plan!, ...(second ? { offer: 'second' } : {}) };
+      const meta = { user_id: user.id, plan: planId, ...(second ? { offer: 'second' } : {}), ...(promo ? { code } : {}) };
       const session = await stripe('POST', '/checkout/sessions', {
         mode: plan.mode,
         customer,
         client_reference_id: user.id,
         line_items: [{ price: price.id, quantity: 1 }],
         metadata: meta,
-        // Promo codes work on Lifetime only: on Monthly, a one-time code would run out and the card would be charged.
-        ...(plan.mode === 'payment' ? { allow_promotion_codes: true } : {}),
+        // A code checked above is already applied. Otherwise Checkout's own code field shows on a one-off payment only
+        // (Lifetime): on Monthly or Yearly, a one-time code would run out and the card would be charged.
+        ...(promo ? { discounts: [{ promotion_code: promo }] } : plan.mode === 'payment' ? { allow_promotion_codes: true } : {}),
         ...(plan.mode === 'subscription' ? { subscription_data: { metadata: meta } } : { payment_intent_data: { metadata: meta } }),
         success_url: `${site}/?checkout=success`,
         cancel_url: `${site}/?checkout=cancel`,

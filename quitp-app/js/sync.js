@@ -6,15 +6,22 @@
 const PRIVATE_KEYS = ['name', 'age', 'score', 'reasons', 'firstDay', 'best', 'relapses', 'pledges', 'checkins',
   'urges', 'todos', 'journal', 'goals', 'symptoms', 'lessonsDone', 'plan', 'onboarded', 'habit', 'source', 'seenOrb'];
 
-/* The plans on sale: id, name, price, small print, badge. The server's copy is PLANS in supabase/functions/_shared/stripe.ts,
-   and the amounts charged are the Stripe prices made by scripts/stripe-setup.mjs. */
-const PLAN_LIST = [['month', 'Monthly', '$9.99', 'Billed monthly', ''], ['life', 'Lifetime', '$49', 'Pay once', 'Best value']];
-const DEFAULT_PLAN = 'life';
-/* A plan saved before the list changed (the old yearly one) falls back to the default. */
+/* The plans on sale: id, name, price shown, small print, badge, amount charged each period, and for a plan shown
+   as a saving the price it is set against (struck through). Yearly's figures all come from the two amounts
+   charged: $39.99 / 12 = $3.33 a month, 12 x $9.99 = $119.88, and $39.99 is 67% less than that (tests/sync.test.js
+   checks them). The server's copy is PLANS in supabase/functions/_shared/stripe.ts, and the amounts charged are
+   the Stripe prices made by scripts/stripe-setup.mjs. */
+const PLAN_LIST = [
+  ['month', 'Monthly', '$9.99', 'Billed monthly', '', '$9.99'],
+  ['year', 'Yearly', '$3.33/mo', '$39.99 billed yearly', 'Save 67%', '$39.99', '$119.88'],
+];
+const DEFAULT_PLAN = 'year';
+/* A plan saved before the list changed (Lifetime, sold until 24 December 2026) falls back to the default. */
 const validPlan = p => PLAN_LIST.some(x => x[0] === p) ? p : DEFAULT_PLAN;
 /* Second offer: someone who opened Checkout before and didn't pay has a memberships row still at 'none'.
-   They see these prices; the server applies the same rule (secondOffer in stripe.ts) to the price it charges. */
-const SECOND_PRICE = { life: '$39' };
+   They see these prices; the server applies the same rule (secondOffer in stripe.ts) to the price it charges.
+   Empty since Yearly replaced Lifetime: the second price was Lifetime's ($39), and no plan on sale has one. */
+const SECOND_PRICE = {};
 const secondOffer = m => !!m && m.status === 'none';
 
 function blankState() {
@@ -83,14 +90,15 @@ function makeSaver(send, { delay = 800, onConflict = () => {}, onError = () => {
   };
 }
 
-/* A memberships row counts while Stripe says the subscription is running, or for good once lifetime is paid. */
+/* A memberships row counts while Stripe says the subscription is running, or for good once lifetime is paid
+   (Lifetime is no longer on sale, but the people who bought it keep it). */
 function isMember(m) { return !!m && (m.status === 'active' || m.status === 'trialing'); }
 
 /* What the Profile row says about a membership: its plan's name, and whether it is kept for good ('life'),
    charged again at the end of the paid period ('renews'), or cancelled and running out then ('ends'). */
 function membershipInfo(m) {
   if (!isMember(m)) return null;
-  const name = (PLAN_LIST.find(p => p[0] === m.plan) || [])[1] || 'Member';
+  const name = (PLAN_LIST.find(p => p[0] === m.plan) || [])[1] || (m.plan === 'life' ? 'Lifetime' : 'Member');
   if (m.plan === 'life' || !m.current_period_end) return { name, kind: 'life', until: null };
   return { name, kind: m.cancel_at_period_end ? 'ends' : 'renews', until: m.current_period_end };
 }

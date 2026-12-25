@@ -43,10 +43,11 @@ const DB = (() => {
     async membership() {
       return must(await client.from('memberships').select('plan, status, current_period_end, cancel_at_period_end').eq('user_id', await uid()).maybeSingle());
     },
-    /* action 'checkout' → { url } of a Stripe Checkout page; 'cancel' stops a running subscription at once (account deletion);
+    /* action 'checkout' → { url } of a Stripe Checkout page, for `plan` or, with `code`, for a code that makes it free;
+       'cancel' stops a running subscription at once (account deletion);
        'end' stops it at the end of the paid period and 'resume' undoes that, both → { membership }. Throws Error(code). */
-    async billing(action, plan) {
-      const { data, error } = await client.functions.invoke('billing', { body: { action, plan } });
+    async billing(action, plan, code) {
+      const { data, error } = await client.functions.invoke('billing', { body: { action, plan, code } });
       if (error) {
         let code = 'billing_failed';
         try { code = (await error.context.json()).error || code; } catch (e) { /* no JSON body */ }

@@ -49,8 +49,28 @@ export async function verifyWebhook(raw: string, header: string | null, secret: 
  *  opened Checkout before and not paid (the app shows the same rule: SECOND_PRICE in js/sync.js). */
 export const PLANS: Record<string, { lookup: string; mode: 'subscription' | 'payment'; second?: string }> = {
   month: { lookup: 'quitp_month', mode: 'subscription' },
+  year: { lookup: 'quitp_year', mode: 'subscription' },
+  // Not on the paywall since Yearly replaced it (24 December 2026). Still accepted, so a page that was open
+  // before the change charges exactly what it shows instead of failing.
   life: { lookup: 'quitp_life', mode: 'payment', second: 'quitp_life_second' },
 };
+
+/** Which plan a subscription is: Yearly is charged once a year, Monthly once a month. Read from the price, so it is
+ *  right for a subscription made or changed in the Stripe dashboard too. */
+export const subscriptionPlan = (sub: any): 'month' | 'year' =>
+  sub?.items?.data?.[0]?.price?.recurring?.interval === 'year' ? 'year' : 'month';
+
+/** The id of a promotion code that can be used now and takes the whole price off (FOUNDER), or null.
+ *  Stripe keeps count of its uses and switches the code off when they run out. */
+export async function freeCode(code: string): Promise<string | null> {
+  if (!/^[A-Za-z0-9_-]{3,40}$/.test(code)) return null;
+  const promo = (await stripe('GET', '/promotion_codes', { code, active: true, limit: 1 })).data?.[0];
+  if (!promo) return null;
+  // Older Stripe API versions put the coupon on the code itself; newer ones give its id under `promotion`.
+  let coupon = promo.coupon ?? promo.promotion?.coupon;
+  if (typeof coupon === 'string') coupon = await stripe('GET', `/coupons/${coupon}`);
+  return coupon?.valid && coupon.percent_off === 100 ? promo.id : null;
+}
 
 /** Has opened Checkout before (that made their Stripe customer) and never paid: gets the plan's second price. */
 export const secondOffer = (row: { stripe_customer_id?: string | null; status?: string } | null) =>

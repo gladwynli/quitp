@@ -1,4 +1,4 @@
-// One-off setup for a Stripe account or sandbox: creates the two Untempted prices and the webhook.
+// One-off setup for a Stripe account or sandbox: creates the Untempted prices and the webhook.
 // Safe to run again; it skips anything that already matches, replaces a price whose amount changed here,
 // and switches off prices that are no longer on sale.
 //
@@ -31,11 +31,13 @@ async function stripe(method, path, params = {}) {
 
 const PRICES = [
   { lookup: 'quitp_month', nickname: 'Monthly', amount: 999, recurring: { interval: 'month' } },
+  { lookup: 'quitp_year', nickname: 'Yearly', amount: 3999, recurring: { interval: 'year' } },
+  // Lifetime is off the paywall (Yearly replaced it), but billing still accepts it from a page opened before the change.
   { lookup: 'quitp_life', nickname: 'Lifetime', amount: 4900 },
   // Lifetime for someone who opened Checkout before and didn't pay (billing picks it; the app shows SECOND_PRICE).
   { lookup: 'quitp_life_second', nickname: 'Lifetime, second offer', amount: 3900 },
 ];
-const RETIRED = ['quitp_year'];                    // no longer on sale: switched off if found
+const RETIRED = [];                                // lookup keys no longer on sale: switched off if found
 
 const existing = (await stripe('GET', '/prices', { lookup_keys: [...PRICES.map(p => p.lookup), ...RETIRED], active: true })).data;
 let product = existing[0]?.product;

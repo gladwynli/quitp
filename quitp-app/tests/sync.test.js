@@ -131,14 +131,29 @@ test('isMember: only a running subscription or a paid lifetime counts', () => {
   assert.equal(isMember({ plan: null, status: 'none' }), false);            // started checkout, never paid
   assert.equal(isMember({ plan: 'month', status: 'active' }), true);
   assert.equal(isMember({ plan: 'month', status: 'trialing' }), true);
-  assert.equal(isMember({ plan: 'life', status: 'active' }), true);
+  assert.equal(isMember({ plan: 'year', status: 'active' }), true);
+  assert.equal(isMember({ plan: 'life', status: 'active' }), true);          // bought while Lifetime was on sale
   assert.equal(isMember({ plan: 'month', status: 'canceled' }), false);
   assert.equal(isMember({ plan: 'month', status: 'past_due' }), false);
 });
 
-test('two plans are on sale: monthly at $9.99 and lifetime at $49', () => {
+test('two plans are on sale: monthly at $9.99 and yearly at $39.99', () => {
   const { PLAN_LIST } = require('../js/sync.js');
-  assert.deepEqual(PLAN_LIST.map(p => p.slice(0, 3)), [['month', 'Monthly', '$9.99'], ['life', 'Lifetime', '$49']]);
+  assert.deepEqual(PLAN_LIST.map(p => [p[0], p[1], p[5]]), [['month', 'Monthly', '$9.99'], ['year', 'Yearly', '$39.99']]);
+});
+
+/* Yearly is shown as a monthly figure with a saving. Those are worked out from the two amounts charged,
+   so this fails if one price changes and the paywall's claims are left behind. */
+test('yearly: the per-month price, the struck-through price and the saving all follow from the amounts charged', () => {
+  const { PLAN_LIST } = require('../js/sync.js');
+  const amount = s => +s.replace(/[^0-9.]/g, '');
+  const month = PLAN_LIST.find(p => p[0] === 'month'), year = PLAN_LIST.find(p => p[0] === 'year');
+  const twelveMonths = amount(month[5]) * 12;
+  assert.equal(year[2], `$${(amount(year[5]) / 12).toFixed(2)}/mo`);                              // $3.33/mo
+  assert.equal(year[6], `$${twelveMonths.toFixed(2)}`);                                            // $119.88
+  assert.equal(year[4], `Save ${Math.round((1 - amount(year[5]) / twelveMonths) * 100)}%`);        // Save 67%
+  assert.equal(year[3], `${year[5]} billed yearly`);
+  assert.equal(month[6], undefined);                                                               // nothing struck through on Monthly
 });
 
 test('a new account starts on a plan that is on sale', () => {
@@ -146,25 +161,26 @@ test('a new account starts on a plan that is on sale', () => {
   assert.ok(PLAN_LIST.some(p => p[0] === blankState().plan));
 });
 
-test('a plan saved before the list changed (the old yearly one) falls back to the default', () => {
+test('a plan saved before the list changed (Lifetime, no longer on sale) falls back to the default', () => {
   const { validPlan } = require('../js/sync.js');
-  assert.equal(validPlan('year'), blankState().plan);
-  assert.equal(validPlan(undefined), blankState().plan);
+  assert.equal(blankState().plan, 'year');
+  assert.equal(validPlan('life'), 'year');
+  assert.equal(validPlan(undefined), 'year');
   assert.equal(validPlan('month'), 'month');
-  assert.equal(validPlan('life'), 'life');
-  assert.equal(fromServer({ plan: 'year' }, '2026-12-10T00:00:00Z').plan, blankState().plan);
+  assert.equal(validPlan('year'), 'year');
+  assert.equal(fromServer({ plan: 'life' }, '2026-12-10T00:00:00Z').plan, 'year');
 });
 
-test('second offer: only someone who opened Checkout and never paid, and only on Lifetime', () => {
+test('second offer: only someone who opened Checkout and never paid; no plan on sale has a second price', () => {
   const { secondOffer, SECOND_PRICE } = require('../js/sync.js');
   assert.equal(secondOffer(null), false);                                    // never opened Checkout
   assert.equal(secondOffer({ plan: null, status: 'none' }), true);           // opened it, didn't pay
   assert.equal(secondOffer({ plan: 'month', status: 'canceled' }), false);   // paid before
   assert.equal(secondOffer({ plan: 'life', status: 'active' }), false);
-  assert.deepEqual(Object.keys(SECOND_PRICE), ['life']);
+  assert.deepEqual(Object.keys(SECOND_PRICE), []);                           // it was Lifetime's; Yearly has none
 });
 
-test('membershipInfo: a lifetime membership is kept for good', () => {
+test('membershipInfo: a lifetime membership, bought while it was on sale, is kept for good', () => {
   const { membershipInfo } = require('../js/sync.js');
   assert.deepEqual(membershipInfo({ plan: 'life', status: 'active', current_period_end: null }), { name: 'Lifetime', kind: 'life', until: null });
 });
@@ -173,6 +189,12 @@ test('membershipInfo: a running monthly membership renews on its period end', ()
   const { membershipInfo } = require('../js/sync.js');
   assert.deepEqual(membershipInfo({ plan: 'month', status: 'active', current_period_end: '2027-01-13T07:00:39+00:00', cancel_at_period_end: false }),
     { name: 'Monthly', kind: 'renews', until: '2027-01-13T07:00:39+00:00' });
+});
+
+test('membershipInfo: a running yearly membership renews on its period end', () => {
+  const { membershipInfo } = require('../js/sync.js');
+  assert.deepEqual(membershipInfo({ plan: 'year', status: 'active', current_period_end: '2027-12-24T07:00:39+00:00', cancel_at_period_end: false }),
+    { name: 'Yearly', kind: 'renews', until: '2027-12-24T07:00:39+00:00' });
 });
 
 test('membershipInfo: a monthly membership that was cancelled ends on its period end', () => {

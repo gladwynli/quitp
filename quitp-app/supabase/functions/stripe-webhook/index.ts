@@ -1,6 +1,6 @@
 // Stripe calls this when a payment or subscription changes. It is the only thing that marks someone a member.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { endsAtPeriodEnd, periodEnd, stripe, verifyWebhook } from '../_shared/stripe.ts';
+import { endsAtPeriodEnd, periodEnd, stripe, subscriptionPlan, verifyWebhook } from '../_shared/stripe.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const SECRET = Deno.env.get('STRIPE_WEBHOOK_SECRET') ?? '';
@@ -24,7 +24,7 @@ async function onSubscription(sub: any) {
   }
   if (!userId || await hasLifetime(userId)) return;
   await save(userId, {
-    plan: 'month',                                 // the only subscription on sale
+    plan: subscriptionPlan(sub),                   // 'month' or 'year'
     status: sub.status,
     stripe_customer_id: sub.customer,
     stripe_subscription_id: sub.id,
