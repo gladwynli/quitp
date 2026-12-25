@@ -73,16 +73,16 @@ const ORBS = [
    A third item is the line the result screen lists under "What’s behind it" when that answer is picked; only answers
    that push the score up have one. */
 const QUIZ = [
-  { q: 'How old were you when you started watching regularly?', key: 'started', range: [[0, 12], [13, 16], [17, 24], [25, 99]], a: [['12 or younger', 1, 'Started watching at 12 or younger'], ['13–16', .7, 'Started watching at 13–16'], ['17–24', .4], ['25+', .2]] },
+  { q: 'How old were you when you started watching porn regularly?', key: 'started', range: [[0, 12], [13, 16], [17, 24], [25, 99]], a: [['12 or younger', 1, 'Started watching porn at 12 or younger'], ['13–16', .7, 'Started watching porn at 13–16'], ['17–24', .4], ['25+', .2]] },
   { q: 'How old are you now?', key: 'age', input: true },     // typed, not picked: sets OB.age
-  { q: 'How often do you watch now?', habit: 'perWeek', vals: [10, 7, 3, .5], a: [['More than once a day', 1, 'Watching more than once a day'], ['About once a day', .8, 'Watching about once a day'], ['A few times a week', .5, 'Watching a few times a week'], ['Less than once a week', .2]] },
-  { q: 'How long is a typical session?', habit: 'minutes', vals: [10, 30, 60, 120], a: [['~10 min'], ['~30 min'], ['~1 hour'], ['2+ hours']] },
-  { q: 'Has what you watch become more extreme over time?', a: [['Yes', 1, 'More extreme than it used to be'], ['No', 0]] },
-  { q: 'Are you watching more often than you used to?', a: [['Yes', 1, 'Watching more often than before'], ['No', 0]] },
-  { q: 'What sets it off most?', a: [['Stress'], ['Boredom'], ['Loneliness'], ['Being tired']] },
-  { q: 'When is it hardest to resist?', a: [['Late at night'], ['First thing in the morning'], ['When I’m home alone'], ['Any time']] },
-  { q: 'Have you tried to quit and gone back?', key: 'tried', a: [['Many times', 1, 'Tried to quit many times'], ['Once or twice', .6, 'Tried to quit once or twice'], ['Never tried', .2]] },
-  { q: 'Does it get in the way of sleep, work or relationships?', a: [['Often', 1, 'Often gets in the way of sleep, work or relationships'], ['Sometimes', .5, 'Sometimes gets in the way of sleep, work or relationships'], ['Rarely', 0]] },
+  { q: 'How often do you watch porn?', habit: 'perWeek', vals: [10, 7, 3, .5], a: [['More than once a day', 1, 'Watching porn more than once a day'], ['About once a day', .8, 'Watching porn about once a day'], ['A few times a week', .5, 'Watching porn a few times a week'], ['Less than once a week', .2]] },
+  { q: 'How long do you watch porn each time?', habit: 'minutes', vals: [10, 30, 60, 120], a: [['~10 min'], ['~30 min'], ['~1 hour'], ['2+ hours']] },
+  { q: 'Has the porn you watch become more extreme?', a: [['Yes', 1, 'Porn more extreme than it used to be'], ['No', 0]] },
+  { q: 'Do you watch porn more often than you used to?', a: [['Yes', 1, 'Watching porn more often than before'], ['No', 0]] },
+  { q: 'What usually makes you watch porn?', a: [['Stress'], ['Boredom'], ['Loneliness'], ['Being tired']] },
+  { q: 'When is porn hardest to resist?', a: [['Late at night'], ['First thing in the morning'], ['When I’m home alone'], ['Any time']] },
+  { q: 'Have you tried to quit porn and gone back?', key: 'tried', a: [['Many times', 1, 'Tried to quit porn many times'], ['Once or twice', .6, 'Tried to quit porn once or twice'], ['Never tried', .2]] },
+  { q: 'Does porn get in the way of sleep, work or relationships?', a: [['Often', 1, 'Porn often gets in the way of sleep, work or relationships'], ['Sometimes', .5, 'Porn sometimes gets in the way of sleep, work or relationships'], ['Rarely', 0]] },
   { q: 'Where did you hear about us?', source: true, a: [['TikTok'], ['Instagram'], ['YouTube'], ['A friend'], ['Search'], ['Somewhere else']] },
 ];
 
