@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { quizScore, scoreBand, timerParts, nextCelebration, commonMood, thirdTask, orbProgress, timeToGo } = require('../js/logic.js');
+const { quizScore, scoreBand, timerParts, nextCelebration, commonMood, thirdTask, orbProgress, timeToGo, pactView } = require('../js/logic.js');
 
 const MIN = 6e4, HOUR = 36e5, DAY = 864e5;
 
@@ -165,4 +165,63 @@ test('timeToGo says 1 day, not 24 hours, when the hours round up to a full day',
 test('timeToGo inside the last hour is "under an hour"', () => {
   assert.equal(timeToGo(HOUR_MS / 2), 'under an hour');
   assert.equal(timeToGo(-5), 'under an hour');
+});
+
+/* ---------- pacts ---------- */
+
+/* A pact as pact_state() returns it. Times are given as days before NOW. */
+const NOW = new Date(2026, 11, 25, 15, 0).getTime();          // 25 December, 3 pm, local time
+const ago = days => new Date(NOW - days * DAY).toISOString();
+const pact = (startedDaysAgo, members, extra = {}) => ({
+  code: 'abc123abc123', started_at: startedDaysAgo == null ? null : ago(startedDaysAgo), best_day: 0,
+  broken_at: null, broken_day: null, broken_by: null,
+  members: members.map(([username, streakDaysAgo, pledged = null, me = false]) => ({ username, streak_start: ago(streakDaysAgo), pledged, me })),
+  ...extra,
+});
+
+test('pactView: the pact has its own day, and each person keeps theirs', () => {
+  const v = pactView(pact(8.4, [['gladwyn', 11.4, '2026-12-25', true], ['jake', 8.4, '2026-12-25'], ['sam', 22.4, '2026-12-24']]), NOW, '2026-12-25');
+  assert.equal(v.waiting, false);
+  assert.equal(v.day, 9);
+  assert.equal(v.done, false);
+  assert.equal(Math.round(v.pct), 28);
+  assert.deepEqual(v.members.map(m => [m.username, m.me, m.days, m.pledged, m.out]),
+    [['gladwyn', true, 11, true, false], ['jake', false, 8, true, false], ['sam', false, 22, false, false]]);
+  assert.equal(v.broke, null);
+  assert.equal(v.seats, 1);
+});
+
+test('pactView: one person is waiting, with no count', () => {
+  const v = pactView(pact(null, [['gladwyn', 3, null, true]]), NOW, '2026-12-25');
+  assert.equal(v.waiting, true);
+  assert.equal(v.day, 1);
+  assert.equal(v.pct, 0);
+  assert.equal(v.seats, 3);
+});
+
+test('pactView: a relapse is news for three days, with who, when and the day it reached', () => {
+  const broken = daysAgo => pact(daysAgo, [['gladwyn', 12, null, true], ['jake', daysAgo], ['sam', 23]],
+    { broken_at: ago(daysAgo), broken_day: 9, broken_by: 'jake', best_day: 9 });
+  const v = pactView(broken(0.8), NOW, '2026-12-25');           // yesterday evening
+  assert.equal(v.day, 1);
+  assert.deepEqual(v.broke, { by: 'jake', me: false, day: 9, when: 'yesterday' });
+  assert.deepEqual(v.members.map(m => m.out), [false, true, false]);
+  assert.equal(pactView(broken(0.1), NOW, '2026-12-25').broke.when, 'today');
+  assert.equal(pactView(broken(2.1), NOW, '2026-12-25').broke.when, '2 days ago');
+  const old = pactView(broken(3.1), NOW, '2026-12-25');
+  assert.equal(old.broke, null);
+  assert.deepEqual(old.members.map(m => m.out), [false, false, false]);
+});
+
+test('pactView: your own relapse is marked as yours', () => {
+  const v = pactView(pact(0.1, [['gladwyn', 0.1, null, true], ['jake', 9]], { broken_at: ago(0.1), broken_day: 4, broken_by: 'gladwyn' }), NOW, '2026-12-25');
+  assert.equal(v.broke.me, true);
+});
+
+test('pactView: thirty full days completes it, and the day stops at 30', () => {
+  const v = pactView(pact(30.2, [['gladwyn', 40, null, true], ['jake', 31]]), NOW, '2026-12-25');
+  assert.equal(v.done, true);
+  assert.equal(v.day, 30);
+  assert.equal(v.pct, 100);
+  assert.equal(pactView(pact(29.9, [['gladwyn', 40, null, true], ['jake', 31]]), NOW, '2026-12-25').done, false);
 });

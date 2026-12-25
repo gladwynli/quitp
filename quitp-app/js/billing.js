@@ -24,10 +24,10 @@ const chargeLine = id => `<p class="refund">${icon('check', 16)}<b>Not for you? 
 async function checkMembership() {
   const back = new URLSearchParams(location.search).get('checkout');
   if (back) history.replaceState(null, '', location.pathname);
-  if (!PAYMENTS_LIVE) return true;                                    // payments not switched on yet (see config.js)
+  if (!PAYMENTS_LIVE) { pactOnEntry(); return true; }                 // payments not switched on yet (see config.js)
   let m;
   try { m = await DB.membership(); } catch (e) { return true; }      // can't reach the server: don't lock people out of their own data
-  if (isMember(m)) { ME.member = m; return true; }
+  if (isMember(m)) { ME.member = m; pactOnEntry(); return true; }     // in: load their pact, and seat them if a friend's link brought them here
   ME.member = null;
   gateSecond = secondOffer(m);
   if (back === 'success') return confirmPayment();
@@ -54,6 +54,7 @@ function welcomeMember(m, msg = `Welcome, ${S.name || ME.username}. You’re a m
   ME.member = m;
   closeAll(); go('home');
   toast(msg, opts);
+  pactOnEntry();
   return true;
 }
 

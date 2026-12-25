@@ -241,7 +241,7 @@ function commitReset() {
   clearTimeout(pendingReset.timer);
   pendingReset = null;
   save();
-  DB.resetStreak().then(at => { S.startAt = at; render(true); }).catch(() => toast('Couldn’t reach the server. Your relapse is saved on this device.'));
+  DB.resetStreak().then(at => { S.startAt = at; render(true); loadPact(); }).catch(() => toast('Couldn’t reach the server. Your relapse is saved on this device.'));
 }
 /* Leaving the page ends the undo window early, so a logged relapse is never lost. */
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') commitReset(); });

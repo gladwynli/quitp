@@ -212,3 +212,140 @@ test('delete_me cascades posts', run, () => tx(async db => {
   assert.equal((await db.q('select 1 from auth.users where id = $1', [a])).rowCount, 0);
   assert.equal((await db.q('select 1 from public.posts where author_id = $1', [a])).rowCount, 0);
 }));
+
+/* ---------- pacts ---------- */
+
+/* The caller's pact as the app gets it. */
+const pactOf = async db => (await db.q('select public.pact_state() as p')).rows[0].p;
+/* Two members in a running pact: → [first, second, code], session left as the second. */
+async function pactOfTwo(db, a = 'pact_a', b = 'pact_b') {
+  const first = await db.member(a);
+  const code = (await db.q('select public.pact_create() as c')).rows[0].c;
+  const second = await db.member(b);
+  await db.q('select public.pact_join($1)', [code]);
+  return [first, second, code];
+}
+
+test('pact_create gives a 12-character code, and the same one when asked again', run, () => tx(async db => {
+  await db.member('pact_solo');
+  const c1 = (await db.q('select public.pact_create() as c')).rows[0].c;
+  const c2 = (await db.q('select public.pact_create() as c')).rows[0].c;
+  assert.match(c1, /^[a-z0-9]{12}$/);
+  assert.equal(c1, c2);
+  const p = await pactOf(db);
+  assert.equal(p.started_at, null);                      // one person: no count yet
+  assert.deepEqual(p.members.map(m => [m.username, m.me]), [['pact_solo', true]]);
+}));
+
+test('the count starts when the second person joins, and each sees the other', run, () => tx(async db => {
+  const [a] = await pactOfTwo(db);
+  const p = await pactOf(db);
+  assert.ok(p.started_at);
+  assert.deepEqual(p.members.map(m => [m.username, m.me]), [['pact_a', false], ['pact_b', true]]);
+  await db.as(a);
+  assert.deepEqual((await pactOf(db)).members.map(m => m.me), [true, false]);
+}));
+
+test('a relapse sends the pact back to day 1 and records who, and the day it was on', run, () => tx(async db => {
+  const [a] = await pactOfTwo(db);
+  await db.admin();
+  await db.q("update public.pacts set started_at = now() - interval '8 days 3 hours'");
+  await db.q("update public.profiles set streak_start = now() - interval '20 days' where id = $1", [a]);   // moving a streak back is not a relapse
+  assert.equal((await db.q('select broken_at from public.pacts')).rows[0].broken_at, null);
+  await db.as(a);
+  await db.q('select public.reset_streak()');
+  const p = await pactOf(db);
+  assert.equal(p.broken_by, 'pact_a');
+  assert.equal(p.broken_day, 9);
+  assert.equal(p.best_day, 9);
+  assert.equal(Date.parse(p.started_at), Date.parse(p.broken_at));
+}));
+
+test('a relapse outside a running pact changes nothing', run, () => tx(async db => {
+  await db.member('pact_wait');
+  await db.q('select public.pact_create()');
+  await db.q('select public.reset_streak()');
+  const p = await pactOf(db);
+  assert.equal(p.broken_at, null);
+  assert.equal(p.started_at, null);
+}));
+
+test('setting the start date at sign-up does not break a pact', run, () => tx(async db => {
+  await pactOfTwo(db);                                                // the second member has not used set_start yet
+  await db.q("select public.set_start(now())");
+  assert.equal((await pactOf(db)).broken_at, null);
+}));
+
+test('a third person joins a count already running; a fifth is refused', run, () => tx(async db => {
+  const [, , code] = await pactOfTwo(db);
+  await db.admin();
+  await db.q("update public.pacts set started_at = now() - interval '5 days'");
+  const before = (await db.q('select started_at from public.pacts')).rows[0].started_at;
+  await db.member('pact_c');
+  await db.q('select public.pact_join($1)', [code]);
+  await db.q('select public.pact_join($1)', [code.toUpperCase()]);    // joining twice, or with the code in capitals, is harmless
+  const p = await pactOf(db);
+  assert.equal(p.members.length, 3);
+  assert.equal(Date.parse(p.started_at), before.getTime());
+  await db.member('pact_d');
+  await db.q('select public.pact_join($1)', [code]);
+  await db.member('pact_e');
+  await db.fails('select public.pact_join($1)', [code], /pact_full/);
+  await db.q('set local role anon');
+  const inv = (await db.q('select * from public.pact_invite($1)', [code])).rows[0];
+  assert.deepEqual([inv.username, inv.members, inv.is_full], ['pact_a', 4, true]);
+}));
+
+test('pact_join: a wrong code is refused; an unused invite of your own is swapped; a real pact is not', run, () => tx(async db => {
+  const [, , code] = await pactOfTwo(db);
+  await db.member('pact_x');
+  await db.fails("select public.pact_join('nosuchcode00')", [], /bad_code/);
+  await db.q('select public.pact_create()');                          // an invite nobody took up
+  await db.q('select public.pact_join($1)', [code]);
+  assert.equal((await pactOf(db)).members.length, 3);
+  await db.admin();
+  assert.equal((await db.q('select count(*)::int as n from public.pacts')).rows[0].n, 1);
+  await pactOfTwo(db, 'other_a', 'other_b');
+  await db.fails('select public.pact_join($1)', [code], /in_a_pact/);
+}));
+
+test('leaving: two become one and the count stops; the last one out removes the pact', run, () => tx(async db => {
+  const [a] = await pactOfTwo(db);
+  await db.q('select public.pact_leave()');
+  assert.equal(await pactOf(db), null);
+  await db.as(a);
+  assert.equal((await pactOf(db)).started_at, null);
+  await db.q('select public.pact_leave()');
+  await db.admin();
+  assert.equal((await db.q('select 1 from public.pacts')).rowCount, 0);
+}));
+
+test('deleting an account takes the person out of their pact', run, () => tx(async db => {
+  const [a] = await pactOfTwo(db);
+  await db.q('select public.delete_me()');
+  await db.as(a);
+  const p = await pactOf(db);
+  assert.equal(p.members.length, 1);
+  assert.equal(p.started_at, null);
+}));
+
+test('pact_state shows the last day a member pledged, and nothing else of their state', run, () => tx(async db => {
+  const [a] = await pactOfTwo(db);
+  await db.q(`select public.save_state('{"pledges":{"2026-12-23":true,"2026-12-25":true},"journal":[{"text":"private"}]}'::jsonb, 0)`);
+  await db.as(a);
+  const p = await pactOf(db);
+  assert.deepEqual(p.members.map(m => m.pledged), [null, '2026-12-25']);
+  assert.ok(!JSON.stringify(p).includes('private'));
+  assert.deepEqual(Object.keys(p.members[0]).sort(), ['me', 'pledged', 'streak_start', 'username']);
+}));
+
+test('pact tables are closed to the browser, and only the invite is open to visitors', run, () => tx(async db => {
+  const [, , code] = await pactOfTwo(db);
+  await db.fails('select * from public.pacts', [], /permission denied/);
+  await db.fails('select * from public.pact_members', [], /permission denied/);
+  await db.q('set local role anon');
+  await db.fails('select public.pact_state()', [], /permission denied/);
+  await db.fails('select public.pact_join($1)', [code], /permission denied/);
+  assert.equal((await db.q('select * from public.pact_invite($1)', [code])).rows[0].username, 'pact_a');
+  assert.equal((await db.q("select * from public.pact_invite('nosuchcode00')")).rowCount, 0);
+}));

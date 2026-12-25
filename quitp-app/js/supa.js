@@ -73,6 +73,15 @@ const DB = (() => {
       must(await client.from('reports').insert({ post_id: postId, comment_id: commentId, reason: reason.slice(0, 200) || null }));
     },
     async leaderboard() { return must(await client.rpc('get_leaderboard')); },
+
+    /* Pacts (see js/pact.js). pact() → the caller's pact or null; pactCreate() → its invite code, making the pact
+       if there isn't one; pactInvite(code) → { username, streak_start, members, is_full } or null for a code that
+       doesn't exist, and works signed out; pactJoin throws Error with bad_code, pact_full or in_a_pact in it. */
+    async pact() { return must(await client.rpc('pact_state')); },
+    async pactCreate() { return must(await client.rpc('pact_create')); },
+    async pactInvite(code) { return (must(await client.rpc('pact_invite', { p_code: code })) || [])[0] || null; },
+    async pactJoin(code) { must(await client.rpc('pact_join', { p_code: code })); },
+    async pactLeave() { must(await client.rpc('pact_leave')); },
     async stats() {
       const start = new Date(); start.setHours(0, 0, 0, 0);
       const members = await client.from('profiles').select('id', { count: 'exact', head: true });

@@ -980,6 +980,63 @@ button.trail-node:focus-visible { outline: 2px solid #fff; outline-offset: 2px; 
   .ch-more { columns: 2; }
 }
 
+/* ---------- Challenge: the pact card, and the welcome page behind an invite link (js/pact.js) ---------- */
+/* People stack in rows on a phone and stand side by side on a desktop. Each keeps their own orb, at one size. */
+.pact { display: grid; gap: 16px; }
+.pact > * + * { margin-top: 0; }
+.pact-people { display: grid; gap: 8px; }
+.pact-p { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; }
+.pact-p .orb { --size: 44px !important; flex: none; }
+.pact-p.me { border-color: var(--violet2); background: rgba(123, 69, 238, .16); }
+.pact-p.out { border-color: rgba(232, 65, 47, .55); background: rgba(232, 65, 47, .1); }
+.pact-p.seat { border-style: dashed; color: var(--muted); }
+.pact-tx { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.pact-tx b { font-family: var(--round); font-weight: 800; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pact-tx b em { font-family: var(--body); font-style: normal; font-weight: 600; font-size: 11px; color: var(--violet2); margin-left: 6px; }
+.pact-st { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.pact-st.ok { color: var(--green); }
+.pact-st.bad { color: #ff8a7c; }
+.pact-plus { width: 44px; height: 44px; border-radius: 50%; border: 1.5px dashed rgba(255, 255, 255, .3); display: grid; place-items: center; flex: none; }
+.pact-note { padding: 12px 14px; border-radius: 14px; background: rgba(232, 65, 47, .12); border: 1px solid rgba(232, 65, 47, .45); }
+.pact-note b { font-family: var(--round); font-weight: 800; }
+.pact-foot { display: grid; gap: 10px; }
+.pact-acts { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+.pact-acts .link { color: var(--muted); white-space: nowrap; }
+.pact-share { display: inline-flex; align-items: center; gap: 7px; padding: 9px 16px; font-weight: 700; }
+.pact-pic { display: block; width: 190px; height: auto; aspect-ratio: 9 / 16; border-radius: 16px; margin: 12px auto 6px; background: #2b1273; }
+.pact-start { display: grid; gap: 12px; }
+.pact-start .btn { margin-top: 0; }
+.pact-pitch { display: grid; gap: 6px; }
+.pact-link { text-align: center; font-size: 14px; }
+.pact-sees { margin-top: 14px; max-width: 380px; }
+/* The welcome page for an invited friend: the person who asked, and an empty seat the same size. */
+.inv-pair { display: flex; align-items: flex-start; justify-content: center; gap: 28px; margin-bottom: 8px; }
+.inv-one { display: grid; justify-items: center; gap: 10px; }
+.inv-one .orb { --size: 112px !important; }
+.inv-one b { font-family: var(--round); font-weight: 800; font-size: 19px; }
+.inv-one span { color: var(--muted); font-size: 14px; margin-top: -8px; }
+.inv-seat { width: 112px; height: 112px; border-radius: 50%; border: 2px dashed rgba(255, 255, 255, .32); display: grid; place-items: center; color: var(--muted); }
+.inv-by { font-family: var(--round); font-weight: 800; font-size: 15px; color: var(--violet2); }
+@media (min-width: 900px) {
+  .pact { margin-top: 20px; padding: 24px 32px; gap: 20px; }
+  .pact h3 { font-size: 20px; }
+  .pact-head b.accent { font-family: var(--round); font-weight: 800; font-size: 20px; }
+  .pact-people { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .pact-p { flex-direction: column; text-align: center; gap: 10px; padding: 20px 12px 16px; }
+  .pact-p .orb { --size: 72px !important; }
+  .pact-tx { justify-items: center; gap: 3px; width: 100%; flex: none; }
+  .pact-tx b { font-size: 19px; max-width: 100%; }
+  .pact-plus { width: 72px; height: 72px; }
+  .pact-foot { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+  .pact-acts { flex: none; }
+  .pact-start { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 28px; }
+  .pact-start .btn { width: auto; padding: 0 30px; }
+  .pact-start p { font-size: 16px; }
+  .inv-pair { gap: 44px; margin-bottom: 0; }
+  .ob-art .inv-one .orb { --size: 170px !important; }
+  .inv-seat { width: 170px; height: 170px; }
+}
+
 /* ---------- Library: breathing cards ---------- */
 .sect.first { margin-top: 4px; }
 .breaths { display: flex; gap: 10px; overflow-x: auto; margin: 0 calc(var(--pad) * -1); padding: 2px var(--pad) 6px; scroll-snap-type: x proximity; scrollbar-width: none; }

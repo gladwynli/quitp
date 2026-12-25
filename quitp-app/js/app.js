@@ -286,7 +286,8 @@ function moodCard() {
   </section>`;
 }
 
-/* Challenge tab: one big card for the challenge itself (the day you are on beside the 30 stops), then the record behind it. */
+/* Challenge tab: one big card for the challenge itself (the day you are on beside the 30 stops), the pact with
+   friends under it (js/pact.js), then the record behind it. */
 function challengeScreen() {
   const d = streakDays(), done = challengeDone(), stage = currentStage(), next = nextOrb();
   const plural = n => n === 1 ? 'day' : 'days';
@@ -337,6 +338,7 @@ function challengeScreen() {
     ${head}
     <div class="ch-path" role="group" aria-label="Your path: the 30 days, one stop each">${challengePath()}</div>
   </section>
+  ${pactCard()}
   ${after}
   <div class="ch-record">
   <div class="stats three">
@@ -512,7 +514,7 @@ function render(keepScroll) {
   $('#tabbar').innerHTML = TABS.map(([id, label, ic]) => `<button class="${tab === id ? 'on' : ''}" data-act="tab" data-v="${id}" ${tab === id ? 'aria-current="page"' : ''}>${icon(ic, 22)}<span>${label}</span></button>`).join('');
 }
 
-function go(t) { tab = t; render(); }
+function go(t) { tab = t; render(); if (t === 'challenge') loadPact(); }     // the pact card shows what it has, then the latest
 
 function tick() {
   const [big, small] = timerParts(elapsed());

@@ -8,6 +8,9 @@
     { "source": "/", "has": [{ "type": "host", "value": "quitp.vercel.app" }], "destination": "https://untempted.org/", "permanent": true },
     { "source": "/:path*", "has": [{ "type": "host", "value": "quitp.vercel.app" }], "destination": "https://untempted.org/:path*", "permanent": true }
   ],
+  "rewrites": [
+    { "source": "/p/:code", "destination": "/api/pact?code=:code" }
+  ],
   "headers": [
     { "source": "/(.*)", "headers": [
       { "key": "X-Content-Type-Options", "value": "nosniff" },

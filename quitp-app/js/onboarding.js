@@ -114,7 +114,7 @@ function resultWhy() {
 }
 
 const OB_STEPS = [
-  step('welcome', () => obShell(`<div class="center-col grow ob-split">
+  step('welcome', () => pactWelcome() || obShell(`<div class="center-col grow ob-split">
       <div class="ob-art">${orbHTML(ORBS[4], 170)}</div>
       <div class="ob-copy">
         <h1 class="display xl">Welcome.</h1>

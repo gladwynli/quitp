@@ -1,10 +1,13 @@
 // Zero-dependency static server for working on Untempted locally.
 // Run:  node server.js   →  http://localhost:4173
 // It follows vercel.json so a page behaves here as it will once deployed: the same response
-// headers, addresses without ".html" (/privacy), and 404.html for anything that doesn't exist.
+// headers, addresses without ".html" (/privacy), 404.html for anything that doesn't exist, and a pact
+// invite (/p/<code>) answered by api/pact.js.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+
+const pactPreview = require('./api/pact.js');
 
 const ROOT = __dirname;
 const PORT = Number(process.env.PORT) || 4173;
@@ -47,6 +50,10 @@ function send(req, res, status, file, buf) {
 http.createServer((req, res) => {
   let rel;
   try { rel = decodeURIComponent(req.url.split('?')[0]); } catch { rel = '/'; }
+  if (/^\/p\/[^/]+\/?$/.test(rel)) {                       // the one rewrite in vercel.json
+    for (const [k, v] of Object.entries(HEADERS)) res.setHeader(k, v);
+    return pactPreview(req, res);
+  }
   if (rel.endsWith('/')) rel += 'index.html';
   const file = path.normalize(path.join(ROOT, rel));
   if (file !== ROOT && !file.startsWith(ROOT + path.sep)) {

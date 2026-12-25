@@ -69,4 +69,40 @@ function timeToGo(ms) {
   return days + (days === 1 ? ' day' : ' days');
 }
 
-if (typeof module !== 'undefined') module.exports = { quizScore, scoreBand, SCORE_BANDS, timerParts, nextCelebration, commonMood, thirdTask, orbProgress, timeToGo };
+/* A pact holds at most this many people. The server's copy is the 4 in pact_join and pact_invite. */
+const PACT_SEATS = 4;
+
+/* What the pact card shows, from the server's pact_state() answer `p`. A pact has a count of its own: it starts
+   when the second person joins and goes back to day 1 when anyone in it relapses, while each person keeps their
+   own streak. `todayKey` is the viewer's day key, to tell who has pledged today.
+   → waiting (one person, no count yet), day (1 to goal), done, pct, members [{ username, me, days (full days of
+   their own streak), pledged, out (theirs is the relapse in the news) }], seats still free, and broke: the last
+   relapse while it is news, which is the day it happened and the two after, as { by, me, day, when }. */
+function pactView(p, now, todayKey, goal = 30) {
+  const DAY = 864e5;
+  const start = p.started_at ? Date.parse(p.started_at) : null;
+  const ran = start == null ? 0 : Math.max(0, now - start);
+  const mine = p.members.find(m => m.me);
+  let broke = null;
+  if (start != null && p.broken_at) {
+    const midnight = t => new Date(t).setHours(0, 0, 0, 0);
+    const n = Math.round((midnight(now) - midnight(Date.parse(p.broken_at))) / DAY);
+    if (n <= 2) broke = { by: p.broken_by, me: !!mine && !!p.broken_by && mine.username === p.broken_by, day: p.broken_day, when: n <= 0 ? 'today' : n === 1 ? 'yesterday' : `${n} days ago` };
+  }
+  return {
+    waiting: start == null,
+    day: Math.min(goal, Math.floor(ran / DAY) + 1),
+    done: ran >= goal * DAY,
+    pct: Math.min(100, ran / (goal * DAY) * 100),
+    members: p.members.map(m => ({
+      username: m.username, me: !!m.me,
+      days: Math.floor(Math.max(0, now - Date.parse(m.streak_start)) / DAY),
+      pledged: !!m.pledged && m.pledged === todayKey,
+      out: !!broke && !!broke.by && m.username === broke.by,
+    })),
+    seats: Math.max(0, PACT_SEATS - p.members.length),
+    broke,
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = { quizScore, scoreBand, SCORE_BANDS, timerParts, nextCelebration, commonMood, thirdTask, orbProgress, timeToGo, PACT_SEATS, pactView };
