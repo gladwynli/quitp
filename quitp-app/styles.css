@@ -510,6 +510,11 @@ button.trail-node:focus-visible { outline: 2px solid #fff; outline-offset: 2px; 
 .paylist { list-style: none; padding: 0; margin: 14px 0; display: grid; gap: 9px; font-weight: 600; }
 .paylist li { display: flex; gap: 10px; align-items: center; }
 .paylist svg { color: var(--green); flex: none; }
+/* The gate's list when it shows the person's own goals: a small label, then up to three ticked goals that wrap, centred. */
+.want { width: 100%; }
+.want .sect { margin: 14px 0 0; }
+.want .paylist { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px 16px; margin: 10px 0 14px; }
+.want .paylist li { gap: 8px; white-space: nowrap; }
 .plans { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 18px; }
 .plan { position: relative; display: grid; gap: 2px; justify-items: center; text-align: center; padding: 18px 6px 14px; border-radius: 18px; background: var(--card); border: 2px solid var(--line); }
 .plan.on { border-color: var(--violet2); background: rgba(123, 69, 238, .22); }
@@ -846,9 +851,15 @@ button.trail-node:focus-visible { outline: 2px solid #fff; outline-offset: 2px; 
 
 /* ---------- membership gate ---------- */
 .auth-card .plans { width: 100%; margin-top: 4px; }
-/* What the chosen plan charges: readable, not small print. */
-.charge { font-size: 15px; line-height: 1.45; color: rgba(255, 255, 255, .86); }
-.charge b { color: #fff; }
+/* Under the pay button, one short line each: the refund (with a tick), the privacy promise (with a lock),
+   then what the chosen plan charges. Readable, not small print. */
+.charge { display: grid; gap: 4px; }
+.charge p { margin: 0; }
+.charge .refund, .charge .priv { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.charge .refund { font-size: 15px; color: #fff; }
+.charge .priv { font-size: 14px; color: rgba(255, 255, 255, .82); }
+.charge svg { color: var(--green); flex: none; }
+.charge .amount { font-size: 14px; color: var(--muted); }
 .plan small s { opacity: .8; }
 /* Keep the button and the refund line in view on small phones: a smaller date pill, and no empty error line. */
 .gate .plan-date { font-size: 24px; padding: 6px 18px; }

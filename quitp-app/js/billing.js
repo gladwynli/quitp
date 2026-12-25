@@ -13,8 +13,11 @@ const plansHTML = (picked, act) => `<div class="plans">${PLAN_LIST.map(([id, n, 
   return `<button class="plan ${picked === id ? 'on' : ''}" type="button" data-act="${act}" data-v="${id}">${low ? '<em>Your price</em>' : badge ? `<em>${badge}</em>` : ''}<b>${n}</b><span class="price">${low || price}</span><small>${low ? `<s>${price}</s> · ` : was ? `<s>${was}</s> ` : ''}${sub}</small></button>`;
 }).join('')}</div>`;
 
-/* Right under the button, in readable type: the refund the Terms promise, then exactly what the chosen plan charges. */
-const chargeLine = id => `<b>Not for you? Full refund within 14 days.</b><br>${planCharge(id)} today, then every ${id === 'year' ? 'year' : 'month'} until you cancel in Profile.`;
+/* Right under the button, one short line each: the refund the Terms promise, the privacy promise (privacy.html says
+   the same: no ads, no analytics or tracking cookies, data not sold), then exactly what the chosen plan charges. */
+const chargeLine = id => `<p class="refund">${icon('check', 16)}<b>Not for you? Full refund within 14 days.</b></p>
+  <p class="priv">${icon('lock', 14)}<span>No ads, no tracking, data never sold.</span></p>
+  <p class="amount">${planCharge(id)} today, renews ${id === 'year' ? 'yearly' : 'monthly'}. Cancel anytime.</p>`;
 
 /* Run once the signed-in user's data is loaded. Resolves true when they may use the app;
    otherwise it has put the gate (or a redirect to Stripe) in front of it. */
@@ -54,6 +57,9 @@ async function confirmPayment() {
 function showGate(msg = '') {
   gatePlan = validPlan(S.plan);
   const ahead = quitDate() > Date.now();
+  /* What they said they want back, in the order they tapped it on the goals step. Three keep the list short and the
+     pay button high. Someone who picked none sees what the app has instead. */
+  const want = (S.goals || []).map(i => GOALS[i]).filter(Boolean).slice(0, 3);
   closeAll();
   /* The top repeats the plan step people have just seen, date and all. No "Free" as a headline: next to prices it reads as the cost. */
   openOverlay(authShell(`
@@ -62,11 +68,13 @@ function showGate(msg = '') {
     <p class="lead">You could be free by</p><div class="plan-date">${fmtDate(quitDate())}</div>`
       : `<h1 class="display">Keep your streak going</h1>
     <p class="lead">Become a member to keep using Untempted.</p>`}
-    <ul class="paylist">${['The 30-day plan, one stage at a time', 'A streak you can watch grow', 'A Panic Button for the worst minute', 'Short lessons and a journal'].map(t => `<li>${icon('check', 16)}${t}</li>`).join('')}</ul>
+    ${want.length
+      ? `<div class="want"><p class="sect">What you want back</p><ul class="paylist">${want.map(([g]) => `<li>${icon('check', 16)}${g}</li>`).join('')}</ul></div>`
+      : `<ul class="paylist">${['The 30-day plan, one stage at a time', 'A streak you can watch grow', 'A Panic Button for the worst minute', 'Short lessons and a journal'].map(t => `<li>${icon('check', 16)}${t}</li>`).join('')}</ul>`}
     ${plansHTML(gatePlan, 'gate-plan')}
     <p class="errtx" role="alert">${esc(msg)}</p>
     <button class="btn violet" data-act="pay">Continue to payment</button>
-    <p class="charge">${chargeLine(gatePlan)}</p>
+    <div class="charge">${chargeLine(gatePlan)}</div>
     <p class="muted sm">Secure checkout by Stripe · <a class="link sm" href="/terms" target="_blank" rel="noopener">Terms</a> · <a class="link sm" href="/privacy" target="_blank" rel="noopener">Privacy</a></p>
     <p class="muted sm"><button class="link sm" data-act="gate-code">I have a code</button></p>
     <p class="muted sm">Paid on another account? <button class="link sm" data-act="sign-out">Sign out</button></p>`), 'full auth gate locked');
