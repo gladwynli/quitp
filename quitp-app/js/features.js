@@ -758,14 +758,14 @@ ACT.sound = el => {
 ACT['edit-profile'] = () => {
   openOverlay(sheet(`<h2>Your details</h2>
     <label class="label" for="pName">Name</label><input id="pName" maxlength="24" value="${esc(S.name)}">
-    <label class="label" for="pAge">Age</label><input id="pAge" type="number" min="18" max="99" value="${esc(S.age)}">
+    <label class="label" for="pAge">Age</label><input id="pAge" type="number" min="13" max="99" value="${esc(S.age)}">
     <label class="label" for="pWhy">Why are you quitting?</label><textarea id="pWhy" rows="3" maxlength="300">${esc(S.reasons)}</textarea>
     <button class="btn violet" data-act="profile-save">Save</button>`), 'sheet');
 };
 ACT['profile-save'] = el => {
   const ov = el.closest('.ov');
   S.name = $('#pName', ov).value.trim().slice(0, 24) || S.name;
-  S.age = Math.max(18, Math.min(99, +$('#pAge', ov).value || S.age));
+  S.age = Math.max(13, Math.min(99, +$('#pAge', ov).value || S.age));
   S.reasons = $('#pWhy', ov).value.trim().slice(0, 300) || S.reasons;
   save(); closeOverlay(ov); render(true); toast('Saved');
 };

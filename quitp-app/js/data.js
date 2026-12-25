@@ -47,36 +47,42 @@ const DAY_NOTES = [
   'Thirty days. You did it.',
 ];
 
-/* Orbs: one per milestone. */
+/* Orbs: one per milestone. The names say how you are doing, from Stuck to Legend (changed 2026-12-24; the ids keep
+   the names they had, Seed to Cosmos). The content bot's videos show these names: it keeps a copy in
+   content_bot/assets/orbs/orbs.json, so change both together. */
 const ORBS = [
-  { id: 'seed',    name: 'Seed',    days: 0,   c: ['#b9f5c4', '#2fbf71', '#0b5f43'] },
-  { id: 'spark',   name: 'Spark',   days: 1,   c: ['#ffe9a8', '#f5a524', '#b2470c'] },
-  { id: 'ember',   name: 'Ember',   days: 3,   c: ['#ffc2a8', '#f0553a', '#7a1420'] },
-  { id: 'tide',    name: 'Tide',    days: 7,   c: ['#b8f1ff', '#2aa7e8', '#123a9a'] },
-  { id: 'anchor',  name: 'Anchor',  days: 10,  c: ['#d3c4ff', '#7b45ee', '#2b1273'] },
-  { id: 'summit',  name: 'Summit',  days: 14,  c: ['#c8fff4', '#27c7b0', '#0c4f6b'] },
-  { id: 'aurora',  name: 'Aurora',  days: 21,  c: ['#d8ffb8', '#43dcf0', '#7b45ee'] },
-  { id: 'zenith',  name: 'Zenith',  days: 30,  c: ['#ffd6f3', '#e24fb8', '#5a1a8f'] },
-  { id: 'nova',    name: 'Nova',    days: 45,  c: ['#fff3c4', '#ff8a3c', '#c0206a'] },
-  { id: 'eclipse', name: 'Eclipse', days: 60,  c: ['#e6e9ff', '#5b6cff', '#0a0d3d'] },
-  { id: 'halo',    name: 'Halo',    days: 90,  c: ['#ffffff', '#f5c451', '#b06a12'] },
-  { id: 'cosmos',  name: 'Cosmos',  days: 180, c: ['#ffffff', '#43dcf0', '#e24fb8'] },
+  { id: 'seed',    name: 'Stuck',     days: 0,   c: ['#b9f5c4', '#2fbf71', '#0b5f43'] },
+  { id: 'spark',   name: 'Tempted',   days: 1,   c: ['#ffe9a8', '#f5a524', '#b2470c'] },
+  { id: 'ember',   name: 'Shaky',     days: 3,   c: ['#ffc2a8', '#f0553a', '#7a1420'] },
+  { id: 'tide',    name: 'Resister',  days: 7,   c: ['#b8f1ff', '#2aa7e8', '#123a9a'] },
+  { id: 'anchor',  name: 'Fighter',   days: 10,  c: ['#d3c4ff', '#7b45ee', '#2b1273'] },
+  { id: 'summit',  name: 'Focused',   days: 14,  c: ['#c8fff4', '#27c7b0', '#0c4f6b'] },
+  { id: 'aurora',  name: 'Locked In', days: 21,  c: ['#d8ffb8', '#43dcf0', '#7b45ee'] },
+  { id: 'zenith',  name: 'Warrior',   days: 30,  c: ['#ffd6f3', '#e24fb8', '#5a1a8f'] },
+  { id: 'nova',    name: 'Elite',     days: 45,  c: ['#fff3c4', '#ff8a3c', '#c0206a'] },
+  { id: 'eclipse', name: 'Dominant',  days: 60,  c: ['#e6e9ff', '#5b6cff', '#0a0d3d'] },
+  { id: 'halo',    name: 'Master',    days: 90,  c: ['#ffffff', '#f5c451', '#b06a12'] },
+  { id: 'cosmos',  name: 'Legend',    days: 180, c: ['#ffffff', '#43dcf0', '#e24fb8'] },
 ];
 
 /* Onboarding quiz. w = weight toward the score (0–1); questions without w are not scored.
    habit + vals: the answer is also saved as S.habit[habit] (sessions a week, minutes a session) for Unwrapped.
    source: the answer's text is saved as S.source. */
+/* An answer's second item is its weight in the score (0 to 1); answers without one don't count towards it.
+   `key` lets the result screen find an answer; `range` is the ages an answer covers; `input` means a typed number, no options.
+   A third item is the line the result screen lists under "What’s behind it" when that answer is picked; only answers
+   that push the score up have one. */
 const QUIZ = [
-  { q: 'How often do you typically watch porn?', habit: 'perWeek', vals: [10, 7, 3, .5], a: [['More than once a day', 1], ['About once a day', .8], ['A few times a week', .5], ['Less than once a week', .2]] },
-  { q: 'How long is a typical session?', habit: 'minutes', vals: [10, 30, 60, 120], a: [['About 10 minutes'], ['About 30 minutes'], ['About an hour'], ['Two hours or more']] },
-  { q: 'How old were you when you first came across it?', a: [['12 or younger', 1], ['13 to 16', .7], ['17 to 24', .4], ['25 or older', .2]] },
-  { q: 'Has what you watch become more frequent or more extreme over time?', a: [['Yes', 1], ['A little', .5], ['No', 0]] },
-  { q: 'Do you turn to it when you are stressed, bored or lonely?', a: [['Often', 1], ['Sometimes', .5], ['Rarely or never', 0]] },
-  { q: 'Have you tried to stop before and found you couldn’t?', a: [['Yes, many times', 1], ['Once or twice', .6], ['I haven’t tried', .2]] },
-  { q: 'Do you find it harder to feel aroused without it?', a: [['Frequently', 1], ['Occasionally', .5], ['Rarely or never', 0]] },
-  { q: 'Have you ever spent money on explicit content?', a: [['Yes', 1], ['No', 0]] },
-  { q: 'Does it get in the way of sleep, work or study?', a: [['Often', 1], ['Sometimes', .5], ['Rarely or never', 0]] },
-  { q: 'How do you usually feel afterwards?', a: [['Guilty or flat', 1], ['Indifferent', .4], ['Fine', 0]] },
+  { q: 'How old were you when you started watching regularly?', key: 'started', range: [[0, 12], [13, 16], [17, 24], [25, 99]], a: [['12 or younger', 1, 'Started watching at 12 or younger'], ['13–16', .7, 'Started watching at 13–16'], ['17–24', .4], ['25+', .2]] },
+  { q: 'How old are you now?', key: 'age', input: true },     // typed, not picked: sets OB.age
+  { q: 'How often do you watch now?', habit: 'perWeek', vals: [10, 7, 3, .5], a: [['More than once a day', 1, 'Watching more than once a day'], ['About once a day', .8, 'Watching about once a day'], ['A few times a week', .5, 'Watching a few times a week'], ['Less than once a week', .2]] },
+  { q: 'How long is a typical session?', habit: 'minutes', vals: [10, 30, 60, 120], a: [['~10 min'], ['~30 min'], ['~1 hour'], ['2+ hours']] },
+  { q: 'Has what you watch become more extreme over time?', a: [['Yes', 1, 'More extreme than it used to be'], ['No', 0]] },
+  { q: 'Are you watching more often than you used to?', a: [['Yes', 1, 'Watching more often than before'], ['No', 0]] },
+  { q: 'What sets it off most?', a: [['Stress'], ['Boredom'], ['Loneliness'], ['Being tired']] },
+  { q: 'When is it hardest to resist?', a: [['Late at night'], ['First thing in the morning'], ['When I’m home alone'], ['Any time']] },
+  { q: 'Have you tried to quit and gone back?', key: 'tried', a: [['Many times', 1, 'Tried to quit many times'], ['Once or twice', .6, 'Tried to quit once or twice'], ['Never tried', .2]] },
+  { q: 'Does it get in the way of sleep, work or relationships?', a: [['Often', 1, 'Often gets in the way of sleep, work or relationships'], ['Sometimes', .5, 'Sometimes gets in the way of sleep, work or relationships'], ['Rarely', 0]] },
   { q: 'Where did you hear about us?', source: true, a: [['TikTok'], ['Instagram'], ['YouTube'], ['A friend'], ['Search'], ['Somewhere else']] },
 ];
 
@@ -92,11 +98,26 @@ const GOALS = [
   ['More energy', '#f0553a'], ['Sharper focus', '#27c7b0'], ['Real self-control', '#7b45ee'], ['A clearer mind', '#43dcf0'],
 ];
 
+/* "What happens when you quit porn" in onboarding. Each slide is something the men in EDU_SOURCE said quitting
+   gave them: motivation, energy and productivity; confidence; better erections (21 of the 42 who had erection
+   problems said they improved); mental clarity and focus; and regaining control, with urges easier to fight.
+   Keep any new slide to what that study reports. It does not report brain fog lifting or better sleep (it mentions
+   brain fog only as a possible withdrawal symptom), and its authors note these are self-reports that other
+   changes may explain, so the slides say what people report, not what quitting guarantees. */
 const EDU = [
-  { t: 'It works like a habit loop', b: 'Cue, craving, click, relief. Each lap makes the next one easier to start, which is why “just stop” rarely lasts.', icon: 'loop' },
-  { t: 'Shame keeps the loop going', b: 'Feeling bad about a slip is one of the most common reasons for the next one. Being kind to yourself is part of the method.', icon: 'cloud' },
-  { t: 'Habits can be unlearned', b: 'With time away, urges usually come less often and pass faster. Every clean day is practice at being someone who doesn’t need it.', icon: 'sprout' },
+  { t: 'Motivation returns', b: 'Porn gives your brain an easy reward whenever you want one. Without it, the hours and energy it took go back into the things you actually want to do, and they start to feel worth the effort.', icon: 'bolt' },
+  { t: 'Confidence rises', b: 'Every day without porn is a promise to yourself that you kept. Nothing to hide from the people around you, and more proof each week that you can do hard things.', icon: 'up' },
+  { t: 'Stronger erections', b: 'Many men who quit porn say their erections get stronger and sex with a real partner feels exciting again.', icon: 'heart' },
+  { t: 'Mental clarity', b: 'No more late nights lost to porn, no more half your mind on the next session. People who quit often describe a clearer head and sharper focus.', icon: 'spark' },
+  { t: 'Discipline strengthens', b: 'Saying no to porn is practice. Every urge you ride out makes the next one easier to beat. That’s the discipline the next 30 days are built to train.', icon: 'target' },
 ];
+
+/* The study behind EDU, named under every slide: 104 journals kept by men on a porn-abstinence forum. */
+const EDU_SOURCE = {
+  who: 'Nottingham Trent University study',
+  what: 'of men quitting porn (Archives of Sexual Behavior, 2021)',
+  url: 'https://doi.org/10.1007/s10508-020-01858-w',
+};
 
 const BENEFITS = [
   { t: 'A streak you can see', b: 'A live timer, a weekly check row and an orb that grows with you make progress hard to ignore.', icon: 'flame' },
@@ -327,6 +348,6 @@ function dayKey(t) {
 }
 
 if (typeof module !== 'undefined') module.exports = {
-  DAY, HOUR, MIN, GOAL_DAYS, STAGES, DAY_NOTES, ORBS, QUIZ, SYMPTOMS, GOALS, EDU, BENEFITS, LESSONS, LESSON_ICONS, lessonClip, lessonClips,
+  DAY, HOUR, MIN, GOAL_DAYS, STAGES, DAY_NOTES, ORBS, QUIZ, SYMPTOMS, GOALS, EDU, EDU_SOURCE, BENEFITS, LESSONS, LESSON_ICONS, lessonClip, lessonClips,
   PANIC_LINES, EXERCISES, SOUNDS, TRIGGERS, TRIGGER_RENAMED, mulberry32, dayKey,
 };

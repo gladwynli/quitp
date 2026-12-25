@@ -58,9 +58,14 @@ async function tx(fn) {
   }
 }
 
-test('create_profile rejects under 18', run, () => tx(async db => {
+test('create_profile rejects under 13', run, () => tx(async db => {
   await db.as(await db.user());
-  await db.fails("select public.create_profile('kid_user', 16)", [], /under_18/);
+  await db.fails("select public.create_profile('kid_user', 12)", [], /under_13/);
+}));
+
+test('create_profile accepts 13', run, () => tx(async db => {
+  await db.as(await db.user());
+  await db.q("select public.create_profile('teen_user', 13)");
 }));
 
 test('create_profile rejects bad username', run, () => tx(async db => {

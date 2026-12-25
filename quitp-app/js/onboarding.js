@@ -1,8 +1,8 @@
 'use strict';
-/* Onboarding: welcome → quiz → about you → [sign up, for someone signed out] → score → symptoms → how it works →
+/* Onboarding: welcome → quiz → about you → score → [sign up, for someone signed out] → symptoms → what happens when you quit →
    what you get → goals → commitment signature → plan → paywall (billing.js, once payments are on).
-   The sign-up screen sits where the score would show ("Sign up to see your results"): the answers so far wait in
-   sessionStorage (auth.js) and onboarding resumes at the score once the account exists. */
+   The sign-up screen comes after the score ("Save your result"): the answers so far wait in sessionStorage (auth.js)
+   and onboarding resumes at the symptoms once the account exists. */
 
 let OB = null;
 
@@ -14,11 +14,12 @@ function startOnboarding() {
   obRender();
 }
 
-/* Signed out and the quiz part is done: keep the answers, ask for an account, and carry on from `resume` after it. */
-function askSignUp(resume) {
-  writePending({ ...obAnswers(), resume, quiz: OB.answers });
+/* Signed out and the quiz part is done: keep the answers, ask for an account, and carry on from `resume` after it.
+   `reason` picks the sign-up screen's words (see showSignIn); it is kept too, for a reload of that screen. */
+function askSignUp(resume, reason) {
+  writePending({ ...obAnswers(), resume, reason, quiz: OB.answers });
   OB.timers.forEach(clearTimeout); OB = null;
-  showSignIn(resume === 'result' ? 'results' : undefined);
+  showSignIn(reason);
 }
 
 /* Back after sign-up (auth.js finishSignup): pick up onboarding where askSignUp left it. */
@@ -32,7 +33,7 @@ function resumeOnboarding(p) {
 /* The score from the answers given this time (see quizScore in logic.js), else the one already saved.
    Null when the quiz was skipped and nothing is saved. */
 function obScore() {
-  const sc = quizScore(OB.answers.map((ai, qi) => (QUIZ[qi].a[ai] || [])[1]).filter(w => typeof w === 'number'));
+  const sc = quizScore(OB.answers.map((ai, qi) => ((QUIZ[qi].a || [])[ai] || [])[1]).filter(w => typeof w === 'number'));
   return sc == null ? S.score : sc;
 }
 
@@ -44,7 +45,7 @@ const step = (id, html) => ({ id, html });
 
 /* Phases shown in the desktop side stepper: [label, first step index]. */
 function obPhases() {
-  return [['Welcome', 'welcome'], ['The quiz', 'quiz'], ['Your results', 'calc'], ['How it works', 'edu'],
+  return [['Welcome', 'welcome'], ['The quiz', 'quiz'], ['Your results', 'calc'], ['When you quit', 'edu'],
     ['Your toolkit', 'benefit'], ['Your commitment', 'goals'], ['Your plan', 'plan']].map(([n, id]) => [n, stepAt(id)]);
 }
 
@@ -85,6 +86,33 @@ const SCORE_LINES = {
   strong: 'Your answers point to a strong pull. That’s common, and it’s what this plan is for.',
 };
 
+/* The answer given to the question with this key, as an index, or null. */
+const obPick = key => { const qi = QUIZ.findIndex(q => q.key === key); return qi < 0 ? null : OB.answers[qi] ?? null; };
+
+/* The sentence under the score: the first of these that fits their answers. When they started comes as a range,
+   so a number of years is the least it can be. Falls back to the band's line (someone who skipped the quiz part-way). */
+function resultLine(band) {
+  const tried = obPick('tried');
+  if (tried === 0 || tried === 1) return 'You’ve tried to quit before. That shows you want this. What you were missing was a plan.';
+  if (tried === 2 && OB.age) {
+    if (OB.age <= 24) return `You’re dealing with this at ${OB.age}. You have a lot of years to get back.`;
+    const st = obPick('started'), top = st == null ? null : QUIZ.find(q => q.key === 'started').range[st][1];
+    const years = top != null && top < 25 ? OB.age - top : 0;
+    return `You’ve carried this ${years >= 2 ? `for at least ${years} years` : 'long enough'}. The next 30 days can be different.`;
+  }
+  return SCORE_LINES[band.id];
+}
+
+/* Up to three of their answers that pushed the score up most: the heaviest first, and in question order when
+   they weigh the same. Only answers with a line of their own in QUIZ count (see data.js). */
+function resultWhy() {
+  return OB.answers.map((ai, qi) => ((QUIZ[qi].a || [])[ai] || []))
+    .map((a, qi) => ({ w: a[1], line: a[2], qi }))
+    .filter(x => x.line)
+    .sort((x, y) => y.w - x.w || x.qi - y.qi)
+    .slice(0, 3).map(x => x.line);
+}
+
 const OB_STEPS = [
   step('welcome', () => obShell(`<div class="center-col grow ob-split">
       <div class="ob-art">${orbHTML(ORBS[4], 170)}</div>
@@ -98,18 +126,20 @@ const OB_STEPS = [
   ...QUIZ.map((q, qi) => step('quiz', () => obShell(`
       <p class="q-num">${q.source ? 'One last thing' : `Question ${qi + 1} of ${HABIT_QUESTIONS}`}</p>
       <h2 class="q-title">${q.q}</h2>
-      <div class="q-opts">${q.a.map((a, ai) => `<button class="q-opt ${OB.answers[qi] === ai ? 'on' : ''}" data-act="ob-answer" data-q="${qi}" data-a="${ai}"><span>${ai + 1}</span>${a[0]}</button>`).join('')}</div>
-      <p class="muted sm kbd-hint desk-only">Tip: press <kbd>1</kbd>–<kbd>${q.a.length}</kbd> to answer</p>`,
-    { bar: (qi + 1) / QUIZ.length * 100, skip: 'ob-skip-quiz', cls: 'quiz' }))),
+      ${q.input
+        ? `<div class="fields"><div class="field"><label class="label" for="obAgeQ">Your age</label><input id="obAgeQ" type="number" inputmode="numeric" min="13" max="99" value="${esc(OB.age || '')}" autocomplete="off"></div></div>`
+        : `<div class="q-opts">${q.a.map((a, ai) => `<button class="q-opt ${OB.answers[qi] === ai ? 'on' : ''}" data-act="ob-answer" data-q="${qi}" data-a="${ai}"><span>${ai + 1}</span>${a[0]}</button>`).join('')}</div>
+      <p class="muted sm kbd-hint desk-only">Tip: press <kbd>1</kbd>–<kbd>${q.a.length}</kbd> to answer</p>`}`,
+    { bar: (qi + 1) / QUIZ.length * 100, skip: 'ob-skip-quiz', cls: q.input ? 'quiz form' : 'quiz', foot: q.input ? obBtn('Continue', 'violet', 'ob-age') : '' }))),
 
   step('about', () => obShell(`
       <h2 class="q-title">Finally, a little about you</h2>
       <div class="fields">
         <div class="field"><label class="label" for="obName">Name</label><input id="obName" maxlength="24" value="${esc(OB.name)}" autocomplete="off"></div>
-        <div class="field"><label class="label" for="obAge">Age</label><input id="obAge" type="number" inputmode="numeric" min="18" max="99" value="${esc(OB.age || '')}"></div>
+        ${OB.age ? '' : `<div class="field"><label class="label" for="obAge">Age</label><input id="obAge" type="number" inputmode="numeric" min="13" max="99" value=""></div>`}
         ${ME && ME.startSet ? '' : `<div class="field"><label class="label" for="obClean">Days already clean</label><input id="obClean" type="number" inputmode="numeric" min="0" max="365" value="${esc(OB.cleanDays)}"></div>`}
       </div>
-      <p class="muted sm">Untempted is for adults 18 and over.${ME && ME.startSet ? '' : ' Put 0 if you’re starting today.'}</p>`,
+      <p class="muted sm">${OB.age ? '' : 'Untempted is for people 13 and over. '}${ME && ME.startSet ? '' : 'Put 0 if you’re starting today.'}</p>`,
     { cls: 'quiz form', foot: obBtn(obScore() == null ? 'Continue' : 'See my result', 'violet', 'ob-save-name') })),
 
   step('calc', () => obShell(`<div class="center-col grow">
@@ -119,25 +149,27 @@ const OB_STEPS = [
     </div>`)),
 
   step('result', () => {
-    const sc = obScore(), band = scoreBand(sc);
-    return obShell(`<div class="center-col ob-split res">
-      <div class="ob-copy">
-        <h1 class="display">Your result</h1>
-        <p class="lead">${SCORE_LINES[band.id]}</p>
-      </div>
-      <div class="ob-art panel">
+    const sc = obScore(), band = scoreBand(sc), why = resultWhy();
+    return obShell(`<div class="result${why.length ? '' : ' solo'}">
+      <div class="result-card">
+        <h1 class="result-label">Your dependence score</h1>
         <div class="score b-${band.id}">
-          <div class="score-num"><b>${sc}</b><span>out of 100</span></div>
+          <div class="score-num"><b>${sc}</b><span>/100</span></div>
           <div class="score-scale" role="img" aria-label="Your score is ${sc} out of 100, in the ${band.name.toLowerCase()} band">
             <div class="score-track">${SCORE_BANDS.map(b => `<i class="${b.id === band.id ? 'on' : ''}"></i>`).join('')}<span class="score-pin" style="left:${Math.min(98, Math.max(2, sc))}%"></span></div>
             <div class="score-names">${SCORE_BANDS.map(b => `<span class="${b.id === band.id ? 'on' : ''}">${b.name}</span>`).join('')}</div>
           </div>
         </div>
       </div>
-      <div class="ob-copy two">
-        <p class="muted sm">The score adds up your answers about how often you watch, how that has changed and how hard it has been to stop. It’s a self-reflection quiz, not a medical diagnosis.</p>
+      ${why.length ? `<div class="result-why">
+        <h2 class="result-label">What’s behind it</h2>
+        <ul>${why.map(l => `<li>${l}</li>`).join('')}</ul>
+      </div>` : ''}
+      <div class="result-say">
+        <p class="lead">${resultLine(band)}</p>
+        <p class="muted sm">A self-reflection quiz, not a medical diagnosis.</p>
       </div>
-    </div>`, { foot: obBtn('Check my symptoms') });
+    </div>`, { foot: ME ? obBtn('Check my symptoms') : obBtn('Continue', 'violet', 'ob-result-next') });
   }),
 
   step('symptoms', () => obShell(`
@@ -146,15 +178,17 @@ const OB_STEPS = [
       <div class="sym-cols">${Object.entries(SYMPTOMS).map(([g, list]) => `<section class="sym-group"><h4 class="sect">${g}</h4>${list.map(sym => `<button class="check-opt ${OB.symptoms.has(sym) ? 'on' : ''}" data-act="ob-symptom" data-v="${esc(sym)}" aria-pressed="${OB.symptoms.has(sym)}"><span class="tick">${icon('check', 14)}</span>${sym}</button>`).join('')}</section>`).join('')}</div>`,
     { cls: 'quiz', foot: obBtn('Start my reset', 'red') })),
 
-  /* how it works */
+  /* what happens when you quit porn */
   ...EDU.map((sl, i) => step('edu', () => obShell(`<div class="center-col grow ob-split">
       <div class="ob-art"><span class="edu-ic">${icon(sl.icon, 64)}</span></div>
       <div class="ob-copy">
+        <p class="edu-kicker">What happens when you quit porn</p>
         <h1 class="display">${sl.t}</h1>
         <p class="lead">${sl.b}</p>
         <div class="pips">${EDU.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>
+        <p class="edu-src">Based on a <a href="${EDU_SOURCE.url}" target="_blank" rel="noopener">${EDU_SOURCE.who}</a> ${EDU_SOURCE.what}</p>
       </div>
-    </div>`, { cls: i === EDU.length - 1 ? 'edu hope' : 'edu', foot: obBtn('Next', 'white') }))),
+    </div>`, { cls: 'edu', foot: obBtn('Next', 'white') }))),
 
   /* what you get */
   ...BENEFITS.map((sl, i) => step('benefit', () => obShell(`<div class="center-col grow ob-split">
@@ -208,21 +242,32 @@ function obRender() {
   OB.el.innerHTML = st.html();
   const body = $('.ob-body', OB.el); if (body) body.scrollTop = 0;
   if (st.id === 'calc') runCalc();
+  const ageQ = $('#obAgeQ', OB.el); if (ageQ) ageQ.focus();
   if (st.id === 'sign') initSig();
 }
 
-/* A short pause while the ring fills, then the result. */
+/* Picked "Under 13": Untempted isn't for them, so the quiz stops. Back still goes to the welcome screen. */
+function obTooYoung() {
+  OB.busy = false;
+  OB.el.innerHTML = obShell(`<div class="center-col grow">
+      <h1 class="display">Untempted is for 13 and over</h1>
+      <p class="lead">It’s made for people 13 and over, so we can’t set up a plan for you.</p>
+      <p class="muted">If porn is getting in the way of your life, talk to someone you trust, like a parent, a teacher or a doctor.</p>
+    </div>`);
+}
+
+/* About three seconds while the ring fills, then the result. */
 function runCalc() {
-  const msgs = ['Adding up your answers', 'Working out your score'];
+  const msgs = ['Adding up your answers', 'Working out your score', 'Getting your result ready'];
   const ring = $('.calc-ring circle:nth-of-type(2)', OB.el), pct = $('#calcPct', OB.el), msg = $('#calcMsg', OB.el);
   const c = +ring.getAttribute('stroke-dasharray');
   let p = 0;
   const fill = () => {
-    p = Math.min(100, p + 5 + Math.random() * 8);
+    p = Math.min(100, p + 2 + Math.random() * 3);                     // 3.5% a tick on average: about 29 ticks of 100 ms
     ring.setAttribute('stroke-dashoffset', c * (1 - p / 100));
     pct.textContent = Math.round(p) + '%';
-    msg.textContent = msgs[p < 55 ? 0 : 1];
-    OB.timers.push(setTimeout(p >= 100 ? () => { if (!ME) return askSignUp('result'); OB.i++; obRender(); } : fill, p >= 100 ? 450 : 100));
+    msg.textContent = msgs[p < 40 ? 0 : p < 80 ? 1 : 2];
+    OB.timers.push(setTimeout(p >= 100 ? () => { OB.i++; obRender(); } : fill, p >= 100 ? 450 : 100));
   };
   fill();
 }
@@ -279,11 +324,20 @@ Object.assign(ACT, {
     el.classList.add('on');
     OB.timers.push(setTimeout(() => { OB.i++; obRender(); }, 220));
   },
+  'ob-age': () => {
+    const age = Math.floor(+$('#obAgeQ', OB.el).value);
+    if (!age) return toast('Type your age');
+    if (age < 13) return obTooYoung();                                // under 13: stop here
+    if (age > 99) return toast('Check your age');
+    OB.age = age; OB.i++; obRender();
+  },
   'ob-skip-quiz': () => { OB.i = stepAt('about'); obRender(); },
+  'ob-result-next': () => askSignUp('symptoms', 'result'),          // signed out, score seen: now the account
   'ob-save-name': () => {
     OB.name = $('#obName', OB.el).value.trim().slice(0, 24) || OB.name;
-    const age = +$('#obAge', OB.el).value;
-    if (!(age >= 18 && age <= 99)) return toast('Untempted is for adults 18 and over');
+    const ageIn = $('#obAge', OB.el);                                    // only there when the quiz was skipped before the age question
+    const age = ageIn ? +ageIn.value : OB.age;
+    if (!(age >= 13 && age <= 99)) return toast('Untempted is for people 13 and over');
     const clean = $('#obClean', OB.el);
     OB.cleanDays = clean ? Math.max(0, Math.min(365, Math.floor(+clean.value) || 0)) : 0;
     OB.age = age;

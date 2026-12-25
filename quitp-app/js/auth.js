@@ -44,7 +44,7 @@ function authShell(inner) {
 }
 
 /* reason 'returning' opens on "Sign in"; otherwise on "Create account". mode overrides it when switching.
-   reason 'results' is the screen between the quiz and its score. */
+   reason 'result' is the screen straight after the quiz score. */
 function showSignIn(reason, mode, err = '', email = '') {
   closeAll();
   const returning = reason === 'returning';
@@ -52,8 +52,8 @@ function showSignIn(reason, mode, err = '', email = '') {
   const signup = mode === 'signup';
   openOverlay(authShell(`
     ${orbHTML(ORBS[3], 120)}
-    <h1 class="display">${returning ? 'Welcome back' : reason === 'results' ? 'Sign up to see your results' : 'Save your progress'}</h1>
-    <p class="lead">${returning ? 'Sign in to pick up where you left off.' : reason === 'results' ? 'Your score is ready. Create an account to see it and keep your answers, streak and plan safe on any device.' : 'Create an account so your streak, journal and plan are kept safe and follow you to any device.'}</p>
+    <h1 class="display">${returning ? 'Welcome back' : reason === 'result' ? 'Save your result' : 'Save your progress'}</h1>
+    <p class="lead">${returning ? 'Sign in to pick up where you left off.' : reason === 'result' ? 'Create an account to keep your score and answers, and to build your 30-day plan. It works on any device.' : 'Create an account so your streak, journal and plan are kept safe and follow you to any device.'}</p>
     <form id="emailForm" class="fields" data-mode="${mode}" data-reason="${reason || ''}" novalidate>
       <input id="authEmail" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" placeholder="Email" aria-label="Email" value="${esc(email)}" required>
       <input id="authPw" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}" placeholder="${signup ? 'Password (8+ characters)' : 'Password'}" aria-label="Password" minlength="8" required>
@@ -146,7 +146,7 @@ async function submitUsername(form) {
   } catch (e) {
     const code = Object.keys(USERNAME_ERRORS).find(k => e.message.includes(k));
     if (code) return showUsername(USERNAME_ERRORS[code], username);
-    if (e.message.includes('under_18')) return underAge();
+    if (e.message.includes('under_13') || e.message.includes('under_18')) return underAge();
     if (!e.message.includes('profile_exists')) { btn.disabled = false; return toast('Couldn’t create your account. Try again.'); }
   }
   try {
@@ -173,7 +173,7 @@ async function underAge() {
   clearPending();
   try { await DB.signOut(); } catch (e) { /* already signed out */ }
   closeAll();
-  openOverlay(authShell(`<h1 class="display">Sorry</h1><p class="lead">Untempted is for adults 18 and over.</p>`), 'full auth');
+  openOverlay(authShell(`<h1 class="display">Sorry</h1><p class="lead">Untempted is for people 13 and over.</p>`), 'full auth');
 }
 
 /* Onboarding hands over here when the quiz is done. */
@@ -197,7 +197,7 @@ async function enterApp() {
   try { sess = await DB.session(); } catch (e) { sess = null; }
   if (!sess) {
     const p = readPending();
-    if (p) showSignIn(p.resume === 'result' ? 'results' : undefined); else startOnboarding();
+    if (p) showSignIn(p.reason); else startOnboarding();
     return;
   }
   const cached = (() => { try { return JSON.parse(localStorage.getItem('quitp.v2:' + sess.user.id)); } catch (e) { return null; } })();
