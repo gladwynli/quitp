@@ -261,7 +261,9 @@ let camStream = null;
 function stopCam() { if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; } }
 
 /* The Panic Button opens on the mirror: the camera, full screen, with the ways out underneath it. Breathing is one of
-   them: it swaps the camera for the orb, and the same button swaps back. (.mirror on the overlay is the camera side.) */
+   them: it swaps the camera for the orb, and the same button swaps back. (.mirror on the overlay is the camera side.)
+   If the camera is refused or missing, it opens on the words instead (.words): lines typed big, with the streak ticking
+   under them, and the same button swaps between the words and breathing. */
 ACT.panic = () => {
   S.urges[today()] = (S.urges[today()] || 0) + 1; save();
   const el = openOverlay(`
@@ -271,6 +273,8 @@ ACT.panic = () => {
     <div class="center-col">
       ${BREATH_STAGE}
       <p class="panic-say" aria-live="polite"></p>
+      <p class="panic-sr" aria-live="polite"></p>
+      <div class="panic-clock"><small>Clean for</small><b></b></div>
       <p class="panic-note" aria-live="polite"></p>
     </div>
     <div class="panic-actions">
@@ -282,11 +286,11 @@ ACT.panic = () => {
   panicMirror(el);
 };
 
-/* Shows the camera. If there isn't one, or it's refused, the screen falls back to breathing. */
+/* Shows the camera. If there isn't one, or it's refused, the screen goes to the words, and stays off the camera after that. */
 async function panicMirror(ov) {
   const vid = $('.panic-cam', ov), here = () => ov.isConnected && ov.classList.contains('mirror');
   if (ov._stopBreath) { ov._stopBreath(); ov._stopBreath = null; }
-  ov.classList.add('mirror');
+  ov.classList.remove('words'); ov.classList.add('mirror');
   $('[data-act="panic-swap"]', ov).innerHTML = `${icon('leaf', 18)} Breathe`;
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });   // ask for full HD; the default is 640×480, which goes soft full-screen
@@ -297,26 +301,93 @@ async function panicMirror(ov) {
     ov._stopLines = panicLines(ov);
   } catch (err) {
     if (!here()) return;
-    toast('Camera isn’t available here');
-    panicBreathe(ov);
+    ov._noCam = true;
+    panicWords(ov);
   }
 }
-/* Puts the camera away and starts the breathing from the top. */
+/* Puts the camera or the words away and starts the breathing from the top. */
 function panicBreathe(ov) {
   const vid = $('.panic-cam', ov);
   stopCam(); vid.hidden = true; vid.srcObject = null;
   if (ov._stopLines) { ov._stopLines(); ov._stopLines = null; }
-  ov.classList.remove('mirror');
-  $('[data-act="panic-swap"]', ov).innerHTML = `${icon('camera', 18)} Look at yourself`;
+  ov.classList.remove('mirror', 'words');
+  $('[data-act="panic-swap"]', ov).innerHTML = ov._noCam ? `${icon('bolt', 18)} Motivation` : `${icon('camera', 18)} Look at yourself`;
   $('.b-word', ov).textContent = 'Ready'; $('.b-label', ov).textContent = 'Get comfortable';
   ov._stopBreath = runBreath(ov, EXERCISES[0]);
+}
+/* The screen without the camera: the words, with "Breathe" to swap to the orb. */
+function panicWords(ov) {
+  const vid = $('.panic-cam', ov);
+  stopCam(); vid.hidden = true; vid.srcObject = null;
+  if (ov._stopBreath) { ov._stopBreath(); ov._stopBreath = null; }
+  if (ov._stopLines) { ov._stopLines(); ov._stopLines = null; }
+  ov.classList.remove('mirror'); ov.classList.add('words');
+  $('[data-act="panic-swap"]', ov).innerHTML = `${icon('leaf', 18)} Breathe`;
+  ov._stopLines = panicType(ov);
+}
+/* The motivation lines, with the streak among them once there is one. */
+const streakLine = d => `${d} ${d === 1 ? 'day' : 'days'} clean. Don’t waste ${d === 1 ? 'it' : 'them'}.`;
+function panicLineSet() {
+  const d = streakDays();
+  return d >= 1 ? [...PANIC_LINES, streakLine(d)] : PANIC_LINES.filter(l => !/streak/i.test(l));
+}
+/* The words: each line typed out big in the middle, held a moment with the cursor blinking, then taken back fast. The
+   whole line is set from the start with the untyped part see-through, so nothing moves while it types. Each time the
+   screen opens it starts on the hook, the question there at once and the answer typed under it. After that the lines
+   come in a new order each time round, and every third one is one of the person's goals, one at a time, as a sentence.
+   The streak ticks under them. With reduced motion the lines appear whole. Screen readers get each line once, from
+   .panic-sr, not a letter at a time. Returns a function that stops it all. */
+function panicType(ov) {
+  const el = $('.panic-say', ov), sr = $('.panic-sr', ov), clock = $('.panic-clock b', ov);
+  const lines = panicLineSet().filter(l => l !== PANIC_HOOK.say && !PANIC_MIRROR_ONLY.includes(l));
+  const goals = (S.goals || []).map(i => GOALS[i] && GOALS[i][0]).filter(Boolean);
+  const goalLine = i => { const g = goals[i % goals.length]; return (i % 2 ? 'Do it for ' : 'You wanted ') + (GOAL_SAID[g] || g.toLowerCase()) + '.'; };
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let timer, ticker;
+  const wait = ms => new Promise(r => { timer = setTimeout(r, ms); });   // once stopped, the pending wait never ends, so nothing more is drawn
+  const draw = (line, n, ask = '') => {
+    // the word around the cursor stays whole (from the last space or hyphen to the next), or the cursor could split it across two lines
+    const ws = Math.max(line.lastIndexOf(' ', n - 1), line.lastIndexOf('-', n - 1)) + 1;
+    const sp = line.indexOf(' ', n), hy = line.indexOf('-', n);
+    const we = Math.min(sp < 0 ? line.length : sp, hy < 0 ? line.length : hy + 1);
+    el.innerHTML = `<span>${ask && `<span class="ask">${esc(ask)}</span>`}${esc(line.slice(0, ws))}<span class="w">${esc(line.slice(ws, n))}<span class="caret"></span><span class="rest">${esc(line.slice(n, we))}</span></span><span class="rest">${esc(line.slice(we))}</span></span>`;
+  };
+  const play = async (line, hold, ask) => {
+    sr.textContent = ask ? `${ask} ${line}` : line;
+    el.classList.remove('idle');
+    if (still) draw(line, line.length, ask);
+    else for (let n = 1; n <= line.length; n++) { draw(line, n, ask); await wait(/[.,!?]/.test(line[n - 1]) ? 110 : 22 + Math.random() * 18); }
+    el.classList.add('idle');
+    await wait(still ? hold + 1500 : hold);
+    el.classList.remove('idle');
+    if (!still) for (let n = line.length - 1; n >= 0; n--) { draw(line, n, ask); await wait(9); }
+    el.innerHTML = '<span><span class="caret"></span></span>';
+    await wait(200);
+  };
+  const pad = n => String(n).padStart(2, '0');
+  const tick = () => {
+    const s = Math.floor(elapsed() / 1000);
+    clock.innerHTML = `${Math.floor(s / 86400)}<i>d</i>${pad(Math.floor(s / 3600) % 24)}<i>h</i>${pad(Math.floor(s / 60) % 60)}<i>m</i>${pad(s % 60)}<i>s</i>`;
+  };
+  tick(); ticker = setInterval(tick, 1000);
+  el.setAttribute('aria-hidden', 'true');
+  const hook = !ov._hooked; ov._hooked = true;
+  if (hook) draw(PANIC_HOOK.say, 0, PANIC_HOOK.ask); else el.innerHTML = '<span><span class="caret"></span></span>';
+  (async () => {
+    if (hook) { await wait(350); await play(PANIC_HOOK.say, 1800, PANIC_HOOK.ask); } else await wait(300);
+    let queue = [], last = '', count = 0, goalAt = 0;
+    for (;;) {
+      if (!queue.length) { queue = [...lines].sort(() => Math.random() - 0.5); if (queue[0] === last) queue.push(queue.shift()); }   // never the same line twice running
+      await play(goals.length && count++ % 3 === 1 ? goalLine(goalAt++) : (last = queue.shift()), 1100);
+    }
+  })();
+  return () => { clearTimeout(timer); clearInterval(ticker); el.innerHTML = ''; el.classList.remove('idle'); el.removeAttribute('aria-hidden'); sr.textContent = ''; };
 }
 /* The lines on the mirror: one short line at a time, in red, across the top of the picture. Each one lands hard and
    holds for about three seconds. They start a moment after the camera comes on and keep going, in a new order each time
    round, with the streak among them once there is one. Returns a function that stops them. */
 function panicLines(ov) {
-  const el = $('.panic-say', ov), d = streakDays();
-  const lines = d >= 1 ? [...PANIC_LINES, `${d} ${d === 1 ? 'day' : 'days'} clean. Don’t waste ${d === 1 ? 'it' : 'them'}.`] : PANIC_LINES.filter(l => !/streak/i.test(l));
+  const el = $('.panic-say', ov), lines = panicLineSet();
   let queue = [], timer;
   const show = () => {
     if (!queue.length) {
@@ -330,7 +401,12 @@ function panicLines(ov) {
   timer = setTimeout(show, 1200);
   return () => { clearTimeout(timer); el.classList.remove('in'); el.textContent = ''; };
 }
-ACT['panic-swap'] = el => { const ov = el.closest('.ov'); if (ov.classList.contains('mirror')) panicBreathe(ov); else panicMirror(ov); };
+ACT['panic-swap'] = el => {
+  const ov = el.closest('.ov');
+  if (ov.classList.contains('mirror') || ov.classList.contains('words')) panicBreathe(ov);
+  else if (ov._noCam) panicWords(ov);
+  else panicMirror(ov);
+};
 
 ACT['panic-help'] = () => {
   openOverlay(sheet(`

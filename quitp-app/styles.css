@@ -380,9 +380,30 @@ a.item { color: inherit; text-decoration: none; }
 .panicov.mirror .panic-say.in { opacity: 1; transform: none; transition: opacity .12s ease-out, transform .24s cubic-bezier(.2, 1.5, .4, 1); }
 @media (prefers-reduced-motion: reduce) { .panicov.mirror .panic-say { transform: none; transition-duration: .2s; } }
 .panicov.mirror .btn.ghost-w { background: rgba(8, 8, 14, .6); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }   /* a dark backing, so they read over any picture */
-/* On the mirror the two buttons share one row at the very bottom, full button height, so they stay clear of the face. */
-.panicov.mirror .panic-actions { display: flex; gap: 8px; padding-bottom: 20px; }
-.panicov.mirror .panic-actions .btn { flex: 1 1 0; min-width: 0; margin-top: 0; padding: 0 8px; gap: 6px; font-size: clamp(14px, 4.1vw, 17px); white-space: nowrap; }
+/* On the mirror, and on the words, the two buttons share one row at the very bottom, full button height, so they stay clear of the face. */
+.panicov:is(.mirror, .words) .panic-actions { display: flex; gap: 8px; padding-bottom: 20px; }
+.panicov:is(.mirror, .words) .panic-actions .btn { flex: 1 1 0; min-width: 0; margin-top: 0; padding: 0 8px; gap: 6px; font-size: clamp(14px, 4.1vw, 17px); white-space: nowrap; }
+/* The words (the camera refused or missing): each line typed big in the middle, white with a red outline, behind a red
+   cursor. The whole line is set from the start with the untyped part see-through, so nothing moves while it types, and
+   the box keeps three lines' room. The streak ticks under it. */
+.panicov.words .b-stage, .panicov.words .b-label { display: none; }
+.panicov.words .panic-say {
+  display: grid; place-items: center; align-self: center; width: min(90vw, 15ch); min-height: 3.2em; margin: 0;   /* may run wider than the column it sits in */
+  font-family: var(--display); font-weight: 400; font-size: clamp(48px, 14vw, 88px); line-height: 1.06; letter-spacing: .035em; text-transform: uppercase; text-wrap: balance;
+  color: #fff; -webkit-text-stroke: max(3px, .07em) #f5331f; paint-order: stroke fill;
+}
+.panic-say .rest { color: transparent; -webkit-text-stroke-color: transparent; }
+.panic-say .w { white-space: nowrap; }   /* the word being typed stays whole */
+.panic-say .ask { display: block; margin: 0 0 .22em; font: 800 .4em/1.25 var(--round); letter-spacing: 0; text-transform: none; color: #fff; -webkit-text-stroke: 0; }   /* the hook's question, plain over its answer */
+.panic-say .caret { display: inline-block; width: .09em; height: .86em; margin: 0 -.09em -.06em 0; background: #f5331f; vertical-align: baseline; }
+.panic-say.idle .caret { animation: caret-blink 1s steps(1) infinite; }
+@keyframes caret-blink { 50% { opacity: 0; } }
+.panic-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* each line once, for screen readers */
+.panic-clock { display: none; }
+.panicov.words .panic-clock { display: grid; justify-items: center; gap: 2px; margin-top: 8px; }
+.panic-clock small { font: 800 12px var(--round); letter-spacing: .14em; text-transform: uppercase; color: rgba(255, 255, 255, .55); }
+.panic-clock b { font: 600 clamp(20px, 5.6vw, 26px) "Geist Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.panic-clock b i { font-style: normal; color: rgba(255, 255, 255, .5); margin: 0 .3em 0 .05em; }
 
 /* ---------- composer ---------- */
 .composer { display: flex; gap: 8px; padding: 8px var(--pad) 18px; align-items: center; flex: none; }
@@ -625,10 +646,13 @@ button.trail-node:focus-visible { outline: 2px solid #fff; outline-offset: 2px; 
 
   /* Two columns under the header. Left: My why, Account. Right: orbs, About. */
   .prof-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 36px; align-items: start; }
-  .prof-col { display: block; }
+  .prof-col { display: block; container-type: inline-size; }
   .list.group button.item:hover, .list.group a.item:hover { border-color: var(--line); background: rgba(255, 255, 255, .05); }
-  .s-profile .hscroll.orbs { display: grid; grid-template-columns: repeat(6, 1fr); margin: 0; padding: 0; overflow: visible; }
+  /* The orbs four across, three rows: six across, the longer rank names (Unshakable, Unstoppable, from 2026-12-24) ran
+     into each other. On the narrowest desktop widths the names get a little smaller, measured against their column. */
+  .s-profile .hscroll.orbs { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0; padding: 0; overflow: visible; }
   .s-profile .orbcell { min-width: 0; }
+  .s-profile .orbcell b { font-size: min(13.5px, 3.8cqi); }
 
   /* dialogs instead of full-screen pages and bottom sheets */
   #overlays:not(:empty) { pointer-events: auto; background: rgba(3, 3, 8, .68); backdrop-filter: blur(6px); }
@@ -719,7 +743,6 @@ button.trail-node:focus-visible { outline: 2px solid #fff; outline-offset: 2px; 
   .hero-big { font-size: 56px; }
   .prof-grid { gap: 0 24px; }
   .comm-grid { grid-template-columns: 1fr 270px; gap: 20px; }
-  .s-profile .hscroll.orbs { grid-template-columns: repeat(4, 1fr); }
   .ob-wrap { grid-template-columns: 232px minmax(0, 1fr); }
   .ob-side { padding-inline: 18px; }
   .ob-head { padding-inline: 28px; }

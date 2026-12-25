@@ -47,22 +47,22 @@ const DAY_NOTES = [
   'Thirty days. You did it.',
 ];
 
-/* Orbs: one per milestone. The names say how you are doing, from Stuck to Legend (changed 2026-12-24; the ids keep
-   the names they had, Seed to Cosmos). The content bot's videos show these names: it keeps a copy in
-   content_bot/assets/orbs/orbs.json, so change both together. */
+/* Orbs: one per milestone. The names say how you are doing, from Hooked to Limitless (owner's list, 2026-12-24;
+   earlier that day they were Stuck to Legend, and before that Seed to Cosmos, which the ids still are). The content
+   bot's videos show these names: it keeps a copy in content_bot/assets/orbs/orbs.json, so change both together. */
 const ORBS = [
-  { id: 'seed',    name: 'Stuck',     days: 0,   c: ['#b9f5c4', '#2fbf71', '#0b5f43'] },
-  { id: 'spark',   name: 'Tempted',   days: 1,   c: ['#ffe9a8', '#f5a524', '#b2470c'] },
-  { id: 'ember',   name: 'Shaky',     days: 3,   c: ['#ffc2a8', '#f0553a', '#7a1420'] },
-  { id: 'tide',    name: 'Resister',  days: 7,   c: ['#b8f1ff', '#2aa7e8', '#123a9a'] },
-  { id: 'anchor',  name: 'Fighter',   days: 10,  c: ['#d3c4ff', '#7b45ee', '#2b1273'] },
-  { id: 'summit',  name: 'Focused',   days: 14,  c: ['#c8fff4', '#27c7b0', '#0c4f6b'] },
-  { id: 'aurora',  name: 'Locked In', days: 21,  c: ['#d8ffb8', '#43dcf0', '#7b45ee'] },
-  { id: 'zenith',  name: 'Warrior',   days: 30,  c: ['#ffd6f3', '#e24fb8', '#5a1a8f'] },
-  { id: 'nova',    name: 'Elite',     days: 45,  c: ['#fff3c4', '#ff8a3c', '#c0206a'] },
-  { id: 'eclipse', name: 'Dominant',  days: 60,  c: ['#e6e9ff', '#5b6cff', '#0a0d3d'] },
-  { id: 'halo',    name: 'Master',    days: 90,  c: ['#ffffff', '#f5c451', '#b06a12'] },
-  { id: 'cosmos',  name: 'Legend',    days: 180, c: ['#ffffff', '#43dcf0', '#e24fb8'] },
+  { id: 'seed',    name: 'Hooked',      days: 0,   c: ['#b9f5c4', '#2fbf71', '#0b5f43'] },
+  { id: 'spark',   name: 'Tempted',     days: 1,   c: ['#ffe9a8', '#f5a524', '#b2470c'] },
+  { id: 'ember',   name: 'Shaky',       days: 3,   c: ['#ffc2a8', '#f0553a', '#7a1420'] },
+  { id: 'tide',    name: 'Unhooked',    days: 7,   c: ['#b8f1ff', '#2aa7e8', '#123a9a'] },
+  { id: 'anchor',  name: 'Awake',       days: 10,  c: ['#d3c4ff', '#7b45ee', '#2b1273'] },
+  { id: 'summit',  name: 'Steady',      days: 14,  c: ['#c8fff4', '#27c7b0', '#0c4f6b'] },
+  { id: 'aurora',  name: 'Rewired',     days: 21,  c: ['#d8ffb8', '#43dcf0', '#7b45ee'] },
+  { id: 'zenith',  name: 'Disciplined', days: 30,  c: ['#ffd6f3', '#e24fb8', '#5a1a8f'] },
+  { id: 'nova',    name: 'Relentless',  days: 45,  c: ['#fff3c4', '#ff8a3c', '#c0206a'] },
+  { id: 'eclipse', name: 'Unshakable',  days: 60,  c: ['#e6e9ff', '#5b6cff', '#0a0d3d'] },
+  { id: 'halo',    name: 'Unstoppable', days: 90,  c: ['#ffffff', '#f5c451', '#b06a12'] },
+  { id: 'cosmos',  name: 'Limitless',   days: 180, c: ['#ffffff', '#43dcf0', '#e24fb8'] },
 ];
 
 /* Onboarding quiz. w = weight toward the score (0–1); questions without w are not scored.
@@ -314,6 +314,14 @@ const PANIC_LINES = [
   'This moment counts.',
   'Look yourself in the eye.',
 ];
+/* Lines that only make sense over the camera, left out when the Panic screen has no camera. */
+const PANIC_MIRROR_ONLY = ['Look yourself in the eye.'];
+/* The Panic screen without the camera opens on this every time: the question from the first moment, the answer typed
+   under it. It says what the screen is for in the first second, for the person and for anyone filming it (owner, 2026-12-24). */
+const PANIC_HOOK = { ask: 'About to watch porn?', say: 'Not today.' };
+/* That screen also types the person's goals as sentences ("You wanted sharper focus."). A goal that needs other words in a
+   sentence is listed here; the rest are the goal in small letters. */
+const GOAL_SAID = { 'Better mood': 'a better mood' };
 
 /* phases: [label, seconds, scale] */
 const EXERCISES = [
