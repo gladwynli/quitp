@@ -68,7 +68,7 @@ function showGate(msg = '') {
   /* The top repeats the plan step people have just seen, date and all. No "Free" as a headline: next to prices it reads as the cost. */
   openOverlay(authShell(`
     ${ahead
-      ? `<h1 class="display">${S.name ? esc(S.name) + ', your' : 'Your'} 30-day plan is ready.</h1>
+      ? `<h1 class="display">${S.name ? esc(S.name) + ', your' : 'Your'} <span class="nb">30-day</span> plan is ready.</h1>
     <p class="lead">You could be free by</p><div class="plan-date">${fmtDate(quitDate())}</div>`
       : `<h1 class="display">Keep your streak going</h1>
     <p class="lead">Become a member to keep using Untempted.</p>`}

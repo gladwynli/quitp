@@ -64,7 +64,7 @@ function showSignIn(reason, mode, err = '', email = '') {
     <p class="auth-or muted sm">or</p>
     <button class="btn white google" data-act="google">${GOOGLE_ICON}Continue with Google</button>
     <p class="muted sm">Your email stays private. We only use it to sign you in. <a class="link sm" href="/privacy" target="_blank" rel="noopener">Privacy</a> and <a class="link sm" href="/terms" target="_blank" rel="noopener">Terms</a>.</p>
-    ${returning ? '<button class="link" data-act="auth-quiz">New here? Take the quiz</button>' : ''}`), 'full auth');
+    ${returning ? '<button class="link" data-act="auth-quiz">New here? Take the quiz</button>' : ''}`), 'full auth sign');
 }
 
 const AUTH_ERRORS = [

@@ -224,7 +224,7 @@ const OB_STEPS = [
     const goals = [...OB.goals].map(i => GOALS[i]).filter(Boolean);
     return obShell(`<div class="center-col ob-split">
       <div class="ob-copy">
-      <h1 class="display">${OB.name ? esc(OB.name) + ', your' : 'Your'} 30-day plan is ready.</h1>
+      <h1 class="display">${OB.name ? esc(OB.name) + ', your' : 'Your'} <span class="nb">30-day</span> plan is ready.</h1>
       ${left ? `<p class="lead">You could be free by</p><div class="plan-date">${fmtDate(Date.now() + left)}</div>` : '<p class="lead">You’re already past 30 days. This keeps it going.</p>'}
       <div class="chips center">${(goals.length ? goals : GOALS.slice(0, 3)).map(([g, col]) => `<span class="pillchip" style="--gc:${col}">${g}</span>`).join('')}</div>
       </div>

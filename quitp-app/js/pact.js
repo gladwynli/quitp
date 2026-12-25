@@ -69,7 +69,7 @@ function pactCard() {
       : '<span class="pact-st">No pledge yet today</span>';
     return `<div class="pact-p ${m.me ? 'me' : ''} ${m.out ? 'out' : ''}">
       ${orbHTML(o, 44, 'still')}
-      <div class="pact-tx"><b>${esc(m.username)}${m.me ? '<em>you</em>' : ''}</b><span class="muted sm">Day ${m.days + 1} · ${o.name}</span></div>
+      <div class="pact-tx"><b><span>${esc(m.username)}</span>${m.me ? '<em>you</em>' : ''}</b><span class="muted sm">Day ${m.days + 1} · ${o.name}</span></div>
       ${st}
     </div>`;
   };
