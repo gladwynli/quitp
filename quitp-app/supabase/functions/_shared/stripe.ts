@@ -13,13 +13,14 @@ function form(obj: Record<string, unknown>, prefix = '', out = new URLSearchPara
   return out;
 }
 
-export async function stripe(method: 'GET' | 'POST' | 'DELETE', path: string, params: Record<string, unknown> = {}) {
+/** `idempotencyKey`: Stripe answers a repeat of the same POST with the first one's result instead of doing it twice. */
+export async function stripe(method: 'GET' | 'POST' | 'DELETE', path: string, params: Record<string, unknown> = {}, idempotencyKey?: string) {
   if (!KEY) throw new Error('STRIPE_SECRET_KEY is not set');
   const body = form(params);
   const url = 'https://api.stripe.com/v1' + path + (method === 'GET' && [...body].length ? '?' + body : '');
   const res = await fetch(url, {
     method,
-    headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: { Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/x-www-form-urlencoded', ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
     body: method === 'GET' ? undefined : body,
   });
   const json = await res.json();
@@ -70,6 +71,25 @@ export async function freeCode(code: string): Promise<string | null> {
   let coupon = promo.coupon ?? promo.promotion?.coupon;
   if (typeof coupon === 'string') coupon = await stripe('GET', `/coupons/${coupon}`);
   return coupon?.valid && coupon.percent_off === 100 ? promo.id : null;
+}
+
+/** Uses a free code for this customer without a payment page: a $0 invoice for `price` with the code on it.
+ *  Stripe counts the use the moment the invoice is made, and refuses (this throws) once the uses have run out.
+ *  `key` makes a repeat of the same request return the same invoice, so a double click can't use the code twice.
+ *  Adding the line and closing the invoice is record-keeping: the use already stands, so a failure there is
+ *  logged and not thrown. Returns the invoice id. */
+export async function redeemFreeCode(promo: string, customer: string, price: string, key: string, metadata: Record<string, string> = {}): Promise<string> {
+  const invoice = await stripe('POST', '/invoices', {
+    customer, auto_advance: false, pending_invoice_items_behavior: 'exclude',
+    discounts: [{ promotion_code: promo }], metadata,
+  }, key);
+  try {
+    await stripe('POST', '/invoiceitems', { customer, invoice: invoice.id, pricing: { price } }, `${key}-line`);
+    await stripe('POST', `/invoices/${invoice.id}/finalize`, { auto_advance: false }, `${key}-close`);
+  } catch (e) {
+    console.error('free code: the invoice was not completed', invoice.id, e);
+  }
+  return invoice.id;
 }
 
 /** Has opened Checkout before (that made their Stripe customer) and never paid: gets the plan's second price. */

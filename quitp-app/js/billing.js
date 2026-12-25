@@ -43,15 +43,18 @@ async function confirmPayment() {
     await new Promise(r => setTimeout(r, 1500));
     let m = null;
     try { m = await DB.membership(); } catch (e) { /* try again */ }
-    if (isMember(m)) {
-      ME.member = m;
-      closeAll(); go('home');
-      toast(`Welcome, ${S.name || ME.username}. You’re a member.`);
-      return true;
-    }
+    if (isMember(m)) return welcomeMember(m);
   }
   showGate('We couldn’t confirm your payment yet. If you paid, give it a minute and reload.');
   return false;
+}
+
+/* Membership has just started: off the paywall and into the app, with a line that says so. */
+function welcomeMember(m, msg = `Welcome, ${S.name || ME.username}. You’re a member.`, opts) {
+  ME.member = m;
+  closeAll(); go('home');
+  toast(msg, opts);
+  return true;
 }
 
 function showGate(msg = '') {
@@ -87,7 +90,9 @@ async function applyCode(form) {
   if (!code) return form.gateCode.focus();
   btn.disabled = true; err.textContent = '';
   try {
-    const { url } = await DB.billing('checkout', null, code);
+    const { membership, url } = await DB.billing('checkout', null, code);
+    // A free code: nothing to pay, so straight in. The line stays up longer than usual: it is the only receipt they see.
+    if (isMember(membership)) return welcomeMember(membership, 'Code accepted. Lifetime access for\u00a0$0.', { ms: 6000 });
     location.href = url;
   } catch (e) {
     if (e.message === 'already_member') return checkMembership();

@@ -1,9 +1,10 @@
 // Called by the signed-in app. { action: 'checkout', plan } → { url } of a Stripe Checkout page.
-// { action: 'checkout', code } is for a code that makes membership free: the Checkout it opens totals $0.
+// { action: 'checkout', code } is for a code that makes membership free: no payment page, membership starts at once
+// → { membership, url } (url is the app's own page, for a copy of the app from before this that still expects one).
 // { action: 'cancel' } stops any running subscription at once (used before an account is deleted).
 // { action: 'end' } stops it at the end of the paid period; { action: 'resume' } undoes that. Both → { membership }.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { endsAtPeriodEnd, freeCode, periodEnd, PLANS, secondOffer, stripe } from '../_shared/stripe.ts';
+import { endsAtPeriodEnd, freeCode, periodEnd, PLANS, redeemFreeCode, secondOffer, stripe } from '../_shared/stripe.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const admin = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -55,7 +56,7 @@ Deno.serve(async (req) => {
     }
 
     if (input.action === 'checkout') {
-      // A code that makes it free buys the one-off membership (kept for good) at $0. A code on Monthly or Yearly
+      // A code that makes it free gives the one-off membership (kept for good) at $0. A code on Monthly or Yearly
       // would only cover the first payment, and the card would be charged when it renewed.
       const code = typeof input.code === 'string' ? input.code.trim() : '';
       const planId = code ? 'life' : input.plan ?? '';
@@ -80,15 +81,31 @@ Deno.serve(async (req) => {
 
       const site = origin && SITES.includes(origin) ? origin : SITES[0];
       const meta = { user_id: user.id, plan: planId, ...(second ? { offer: 'second' } : {}), ...(promo ? { code } : {}) };
+
+      // A free code: nothing to pay, so no Checkout page. Stripe records a $0 order and counts the use; membership
+      // starts here. (Every other membership is started by the webhook, once Stripe says the money arrived.)
+      if (promo) {
+        try {
+          await redeemFreeCode(promo, customer, price.id, `code-${user.id}-${promo}`, meta);
+        } catch (e) {
+          if (!(await freeCode(code))) return reply({ error: 'bad_code' }, 400);   // its last use went a moment ago
+          throw e;
+        }
+        const membership = { plan: 'life', status: 'active', current_period_end: null, cancel_at_period_end: false };
+        const { error } = await admin.from('memberships').upsert({ user_id: user.id, stripe_customer_id: customer, ...membership, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+        if (error) return reply({ error: 'server_error' }, 500);
+        return reply({ membership, url: `${site}/?checkout=success` });
+      }
+
       const session = await stripe('POST', '/checkout/sessions', {
         mode: plan.mode,
         customer,
         client_reference_id: user.id,
         line_items: [{ price: price.id, quantity: 1 }],
         metadata: meta,
-        // A code checked above is already applied. Otherwise Checkout's own code field shows on a one-off payment only
-        // (Lifetime): on Monthly or Yearly, a one-time code would run out and the card would be charged.
-        ...(promo ? { discounts: [{ promotion_code: promo }] } : plan.mode === 'payment' ? { allow_promotion_codes: true } : {}),
+        // Checkout's own code field shows on a one-off payment only (Lifetime): on Monthly or Yearly, a one-time
+        // code would run out and the card would be charged.
+        ...(plan.mode === 'payment' ? { allow_promotion_codes: true } : {}),
         ...(plan.mode === 'subscription' ? { subscription_data: { metadata: meta } } : { payment_intent_data: { metadata: meta } }),
         success_url: `${site}/?checkout=success`,
         cancel_url: `${site}/?checkout=cancel`,
