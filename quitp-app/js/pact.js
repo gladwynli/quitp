@@ -50,10 +50,51 @@ async function loadPactInvite() {
 
 /* ---------- the card on the Challenge tab ---------- */
 
+/* On this computer (localhost) a row above the card can show a made-up pact, for looking at states that are hard to
+   get to: four people on day 12, and the moment after one of them relapsed. Nobody else ever sees the row. */
+const PACT_DEV = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const PACT_DEMOS = [['mine', 'My pact'], ['four', '4 friends, day 12'], ['broke', 'Someone relapsed']];
+const pactDemoOn = () => { if (!PACT_DEV) return 'mine'; try { return localStorage.getItem('quitp.pact-demo') || 'mine'; } catch (e) { return 'mine'; } };
+ACT['pact-demo'] = el => { try { localStorage.setItem('quitp.pact-demo', el.dataset.v); } catch (e) { /* private window */ } render(true); };
+
+/* A made-up pact in the shape pact_state() answers with. */
+function pactDemo(kind) {
+  const at = d => new Date(Date.now() - d * DAY).toISOString(), broke = kind === 'broke';
+  return {
+    code: 'demodemodemo', best_day: 0, started_at: at(broke ? .004 : 11.5),
+    broken_at: broke ? at(.004) : null, broken_day: broke ? 12 : null, broken_by: broke ? 'torry_112' : null,
+    members: [['jordenzz', 14.2, 0], ['torry_112', broke ? .004 : 21.4, 1], ['kai.r', 11.6, 1], ['milo_b', 33.3, 0]]
+      .map(([username, d, pledged], i) => ({ username, me: !i, streak_start: at(d), pledged: pledged ? today() : null })),
+  };
+}
+
+/* A break shows as broken until the person presses "Start again" (or two days pass: pactView). Which break they
+   pressed it on is kept on this device, by the time it happened. */
+const PACT_SEEN = 'quitp.pact-break';
+const pactBreakSeen = p => { try { return !!p.broken_at && localStorage.getItem(PACT_SEEN) === p.broken_at; } catch (e) { return false; } };
+ACT['pact-again'] = () => {
+  if (pactDemoOn() !== 'mine') return ACT['pact-demo']({ dataset: { v: 'four' } });
+  if (PACT && PACT.broken_at) try { localStorage.setItem(PACT_SEEN, PACT.broken_at); } catch (e) { /* it shows again next time */ }
+  render(true);
+};
+
+/* The ring round the pact's orb: 30 dashes, one a day, the first `lit` of them coloured. It starts at the top. */
+function pactRing(lit) {
+  const R = 112, LEN = 2 * Math.PI * R, GAP = 6, dash = (LEN / GOAL_DAYS - GAP).toFixed(2);
+  const ring = (cls, dashes) => `<circle class="${cls}" cx="120" cy="120" r="${R}" transform="rotate(-90 120 120)" stroke-dasharray="${dashes}" stroke-dashoffset="${-GAP / 2}"/>`;
+  return `<svg class="pact-ring" viewBox="0 0 240 240" aria-hidden="true">${ring('trk', `${dash} ${GAP}`)}${lit ? ring('lit', `${`${dash} ${GAP} `.repeat(lit - 1)}${dash} ${Math.ceil(LEN)}`) : ''}</svg>`;
+}
+
+/* The pact has an orb of its own: the one a person would have after as many days as the pact has run. It sits in
+   the ring; under it, the day, the rule, and who is in it. When someone relapses the orb is shown shattered. */
 function pactCard() {
-  if (PACT === undefined || !ME || PACT_USER !== ME.id) return '';
-  if (!PACT) {
-    return `<section class="card pact">
+  if (!ME) return '';
+  const demo = pactDemoOn();
+  if (demo === 'mine' && (PACT === undefined || PACT_USER !== ME.id)) return '';
+  const p = demo === 'mine' ? PACT : pactDemo(demo);
+  const dev = PACT_DEV ? `<div class="pact-dev"><span>Only on localhost</span>${PACT_DEMOS.map(([k, name]) => `<button type="button" class="chipbtn ${k === demo ? 'on' : ''}" data-act="pact-demo" data-v="${k}">${name}</button>`).join('')}</div>` : '';
+  if (!p) {
+    return `${dev}<section class="card pact">
       <div class="pact-start">
         <div class="pact-pitch"><h3>Make a pact</h3>
         <p class="muted">Do the 30 days with a friend. You each keep your own count, and the pact has one of its own. If anyone relapses, the pact goes back to day 1.</p></div>
@@ -61,38 +102,42 @@ function pactCard() {
       </div>
     </section>`;
   }
-  const v = pactView(PACT, Date.now(), today(), GOAL_DAYS), b = v.broke;
-  const person = m => {
-    const o = pactOrb(m.days);
-    const st = m.out ? `<span class="pact-st bad">${icon('reset', 14)}Relapsed ${b.when}</span>`
-      : m.pledged ? `<span class="pact-st ok">${icon('check', 14)}Pledged today</span>`
-      : '<span class="pact-st">No pledge yet today</span>';
-    return `<div class="pact-p ${m.me ? 'me' : ''} ${m.out ? 'out' : ''}">
-      ${orbHTML(o, 44, 'still')}
-      <div class="pact-tx"><b><span>${esc(m.username)}</span>${m.me ? '<em>you</em>' : ''}</b><span class="muted sm">Day ${m.days + 1} · ${o.name}</span></div>
-      ${st}
-    </div>`;
+  const v = pactView(p, Date.now(), today(), GOAL_DAYS), b = v.broke && !pactBreakSeen(p) ? v.broke : null;
+  const orb = v.waiting ? ORBS[0] : v.done ? pactOrb(GOAL_DAYS) : pactOrb((b ? b.day : v.day) - 1);
+  const tag = b ? 'Broken' : v.waiting ? '' : v.done ? 'Complete' : `${v.members.length} of you`;
+  const day = v.waiting ? '<div class="pact-day wait"><b>Waiting for a friend</b></div>'
+    : `<div class="pact-day ${v.done ? 'done' : ''}"><b>${v.done ? 'Complete' : `Day ${b && b.day > 1 ? `<s>${b.day}</s>` : ''}${v.day}`}</b>${b || v.done ? '' : `<span>of ${GOAL_DAYS}</span>`}</div>`;
+  const line = b ? `${b.me ? 'You' : esc(b.by || 'Someone')} broke the pact.`
+    : v.waiting ? 'The count starts when a friend joins.' : v.done ? `${GOAL_DAYS} days, together.` : 'One relapse resets everyone.';
+  const sub = b ? `${v.day > 1 ? 'Everyone went back to day 1.' : 'Everyone’s back to day 1.'}${b.me ? '' : ' Your own streak wasn’t touched.'}`
+    : v.waiting ? 'After that, one relapse resets everyone.' : v.done ? 'The pact keeps counting for as long as you all do.' : '';
+  const chip = m => {
+    const o = pactOrb(m.days), out = !!b && m.out;
+    return `<div class="pact-m ${m.me ? 'me' : ''} ${out ? 'out' : ''}" title="Day ${m.days + 1}, ${o.name}">${orbHTML(o, 20, 'still')}
+      <b><span>${esc(m.username)}</span>${m.me ? '<em>you</em>' : ''}</b>
+      ${out ? `<small>relapsed ${b.day ? `on day ${b.day}` : b.when}</small>` : m.pledged && !m.me ? `<i class="pact-tick" role="img" aria-label="Pledged today" title="Pledged today">${icon('check', 16)}</i>` : ''}</div>`;
   };
-  const seat = v.seats ? `<button type="button" class="pact-p seat" data-act="pact-invite">
-      <span class="pact-plus">${icon('plus', 22)}</span>
-      <span class="pact-tx"><b>Invite a friend</b><span class="muted sm">Send them your link</span></span>
-      <span class="pact-st desk-only">&nbsp;</span>
-    </button>` : '';
-  const head = v.waiting ? '<span class="muted sm">Waiting for a friend</span>'
-    : `<b class="accent">${v.done ? 'Complete' : `Day ${v.day} of ${GOAL_DAYS}`}</b>`;
-  const note = b ? `<div class="pact-note"><b>${b.me ? 'You' : esc(b.by || 'Someone')} relapsed ${b.when}.</b> The pact is back to day 1.${b.day > 1 ? ` It reached day ${b.day}.` : ''}</div>` : '';
-  const foot = v.waiting ? 'The count starts when a friend joins. After that, if anyone relapses, the pact goes back to day 1.'
-    : b ? (b.me ? 'The pact starts again from here.' : 'Your own streak and orb weren’t touched. The pact starts again from here.')
-    : v.done ? `${GOAL_DAYS} days, together. The pact keeps counting for as long as you all do.`
-    : 'If anyone relapses, the pact goes back to day 1. Your own streak and orb stay as they are.';
-  return `<section class="card pact">
-    <div class="row between pact-head"><h3>Your pact</h3>${head}</div>
-    <div class="bar"><i style="width:${v.pct.toFixed(1)}%"></i></div>
-    ${note}
-    <div class="pact-people">${v.members.map(person).join('')}${seat}</div>
-    <div class="pact-foot"><p class="muted sm">${foot}</p>
-      <div class="pact-acts"><button type="button" class="link sm" data-act="pact-leave">Leave pact</button>
-      ${v.waiting ? '' : `<button type="button" class="chipbtn pact-share" data-act="pact-share">${icon('send', 16)}Share</button>`}</div>
+  const people = [...v.members].sort((x, y) => (!!b && y.out) - (!!b && x.out)).map(chip).join('');       // whoever relapsed goes first
+  const seat = !v.seats ? '' : v.waiting ? '<div class="pact-m seat"><i class="pact-plus"></i><b><span>Your friend</span></b></div>'
+    : `<button type="button" class="pact-m seat" data-act="pact-invite"><i class="pact-plus">${icon('plus', 13)}</i><b><span>Invite a friend</span></b></button>`;
+  const main = b ? '<button class="btn white" data-act="pact-again">Start again</button>'
+    : v.waiting ? `<button class="btn violet" data-act="pact-invite">${icon('plus', 18)}Invite a friend</button>`
+    : `<button class="btn violet" data-act="pact-share">${icon('send', 18)}Share</button>`;
+  return `${dev}<section class="card pact pact-live">
+    <div class="row between pact-head"><h3>Your pact</h3>${tag ? `<span class="pact-tag ${b ? 'bad' : ''}">${tag}</span>` : ''}</div>
+    <div class="pact-fig ${b ? 'broken' : ''}">
+      ${pactRing(b || v.waiting ? 0 : v.done ? GOAL_DAYS : v.day)}
+      ${orbHTML(orb, 150, b ? 'still' : v.waiting ? 'still dim' : '')}
+      ${b ? '<i class="pact-bit b1"></i><i class="pact-bit b2"></i><i class="pact-bit b3"></i>' : ''}
+    </div>
+    <div class="pact-body">
+      ${day}
+      <p class="pact-line">${line}</p>
+      ${sub ? `<p class="pact-sub muted">${sub}</p>` : ''}
+      <div class="pact-ms">${people}${seat}</div>
+      <div class="pact-go">${main}
+        <div class="pact-links">${b ? '<button type="button" class="link" data-act="pact-share">Share</button>' : ''}<button type="button" class="link" data-act="pact-leave">${v.waiting ? 'Cancel invite' : 'Leave pact'}</button></div>
+      </div>
     </div>
   </section>`;
 }
