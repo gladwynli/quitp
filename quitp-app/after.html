@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#08080c">
   <meta name="color-scheme" content="dark">
   <title>Keep this tab for after | Untempted</title>
-  <meta name="description" content="When you're done and wish you hadn't, start the 30-day plan to quit porn. Or email the link to yourself for later.">
+  <meta name="description" content="When you're done and wish you hadn't, start the 30-day plan to quit porn.">
   <meta name="robots" content="noindex">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2308080c'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%237b45ee'/%3E%3Ccircle cx='13' cy='13' r='3' fill='%23ffffff' fill-opacity='.7'/%3E%3C/svg%3E">
   <link rel="preload" href="/fonts/anton.woff2" as="font" type="font/woff2" crossorigin>
@@ -14,8 +14,9 @@
 </head>
 <body>
 <!-- The page the ClickAdilla pop-under opens. It waits behind the porn tab and is seen when that tab is closed.
-     Two ways in: start now (the site's own welcome screen and quiz), or email the link for later
-     (the after-email function, see supabase/functions/after-email). None of the app's scripts load here. -->
+     One way in: the site's own welcome screen and quiz. No scripts load here.
+     The "Not now? Email it to yourself" box is off until updates.untempted.org is verified in Resend: reverting the
+     commit that took it out brings it back (js/after.js and the after-email function are still in place). -->
 <header class="bar"><a class="logo" href="/">Untempted</a></header>
 
 <main>
@@ -37,29 +38,9 @@
 
     <a class="go" href="/">I’m done. Help me quit porn</a>
     <p class="small">It starts with a short, private quiz.</p>
-
-    <section class="later" aria-labelledby="laterTitle">
-      <form id="later" novalidate>
-        <label id="laterTitle" for="laterEmail">Not now? Email it to yourself</label>
-        <div class="row">
-          <input id="laterEmail" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required maxlength="254">
-          <button type="submit">Send</button>
-        </div>
-        <!-- People never see or fill this; a bot that fills every field does, and gets a "sent" that sends nothing. -->
-        <input class="trap" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-        <p class="small hint" id="laterHint" aria-live="polite">The subject will be “The link you saved for later”. Nothing about porn shows on your lock screen.</p>
-      </form>
-      <div id="sent" class="sent" hidden>
-        <p class="done">Sent.</p>
-        <p class="small">Look for “The link you saved for later” from Untempted. Not there in a minute? Check spam, or <button type="button" class="link" id="again">try another address</button>.</p>
-      </div>
-    </section>
   </div>
 </main>
 
 <footer class="foot"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer>
-
-<script src="/js/config.js"></script>
-<script src="/js/after.js"></script>
 </body>
 </html>

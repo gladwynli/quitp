@@ -2,6 +2,11 @@
 
 Date: 2027-01-02. Status: choices agreed with Gladwyn ("all recommended").
 
+**Later the same day:** the email box is off the page (Gladwyn: "remove the email feature from the page for now")
+until the friend who owns untempted.org adds the three Resend records for `updates.untempted.org`. The table and the
+function stay deployed. Reverting the commit "After page: email box off for now" brings the box and the privacy
+line back.
+
 ## What it is
 
 A page at `untempted.org/after`, bought as a ClickAdilla pop-under. The pop-under opens behind the porn tab, so people
