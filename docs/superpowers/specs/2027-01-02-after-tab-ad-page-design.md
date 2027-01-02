@@ -28,8 +28,9 @@ headline with one word in purple, one big purple button, a small email row under
 
 ## Email
 
-- **Provider: Resend** (free tier: 100 a day, 3,000 a month). The domain `untempted.org` is verified in Resend
-  (DNS records added by Gladwyn or by me in their browser). The API key is kept as the Supabase secret
+- **Provider: Resend** (free tier: 100 a day, 3,000 a month). The subdomain `updates.untempted.org` is verified in
+  Resend (three records at Namecheap, added by the friend who owns the domain), so spam reports from ad traffic stay
+  off the team's Google mail on `untempted.org`. The API key is kept as the Supabase secret
   `RESEND_API_KEY` and in `.env.local`, moved without being shown, as in the clipboard rule.
 - **Supabase function `after-email`** (`verify_jwt = false`: no account exists yet). It takes `{ email, website }`:
   `website` is a hidden field that a person never fills in, so a bot that fills it gets a fake "sent".
@@ -41,7 +42,7 @@ headline with one word in purple, one big purple button, a small email row under
 - **Table `public.after_emails`** (`id`, `email`, `source`, `ip_hash`, `sent`, `created_at`). Row-level security
   is on with no policies, so only the function (service role) can read or write it. The addresses are kept so
   the ad can be counted and people followed up later.
-- **The email**: from `Untempted <hello@untempted.org>`, replies go to `CONTACT_EMAIL`. Subject: "The link you saved
+- **The email**: from `Untempted <hello@updates.untempted.org>`, replies go to `CONTACT_EMAIL`. Subject: "The link you saved
   for later" (discreet). Inside it is direct: it names porn, has one button to `https://untempted.org/`, and says
   why the reader got it. It has an HTML part and a plain-text part.
 - The privacy page gets one line: an address typed on this page is kept to send the link and may get a later

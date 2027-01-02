@@ -11,7 +11,8 @@ import { afterEmailHtml, afterEmailText, cleanEmail, cleanSource, SUBJECT } from
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, SERVICE_KEY, { auth: { persistSession: false } });
 const RESEND_KEY = Deno.env.get('RESEND_API_KEY') ?? '';
-const FROM = Deno.env.get('AFTER_EMAIL_FROM') ?? 'Untempted <hello@untempted.org>';
+// Sent from a subdomain verified in Resend, so spam reports from ad traffic never touch the team's own mail on untempted.org.
+const FROM = Deno.env.get('AFTER_EMAIL_FROM') ?? 'Untempted <hello@updates.untempted.org>';
 const REPLY_TO = Deno.env.get('AFTER_EMAIL_REPLY_TO') ?? '';
 const PER_IP_HOUR = 5;
 
