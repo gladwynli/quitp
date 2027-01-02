@@ -5,3 +5,7 @@ verify_jwt = false
 
 [functions.stripe-webhook]
 verify_jwt = false
+
+# Called by the "after" page before anyone has an account; it guards itself (hidden field, limits per address and IP).
+[functions.after-email]
+verify_jwt = false

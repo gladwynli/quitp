@@ -1,0 +1,69 @@
+/* The "after" page (after.html): the ClickAdilla pop-under. Stands alone so it loads fast; the fonts and colours are the site's. */
+@font-face { font-family: "Anton"; src: url("/fonts/anton.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Nunito"; src: url("/fonts/nunito.woff2") format("woff2"); font-weight: 600 800; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("/fonts/geist.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; background: #08080c; color: #e9e9f0; font: 16px/1.5 "Geist", system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+a:focus-visible, button:focus-visible { outline: 2px solid #43dcf0; outline-offset: 3px; }
+
+.bar, main, .foot { width: 100%; max-width: 580px; margin: 0 auto; padding-left: 22px; padding-right: 22px; }
+.bar { padding-top: 20px; }
+.logo { display: inline-block; font-family: "Anton", Impact, sans-serif; font-size: 24px; letter-spacing: .5px; line-height: 1; color: #fff; text-decoration: none; text-transform: uppercase; transform: skewX(-6deg); }
+main { flex: 1; padding-top: clamp(22px, 5dvh, 72px); padding-bottom: 40px; }
+
+.kicker { margin: 0; font-family: "Nunito", system-ui, sans-serif; font-weight: 800; font-size: 17px; color: #a784ff; }
+h1 { margin: 8px 0 18px; font-family: "Anton", Impact, sans-serif; font-weight: 400; font-size: clamp(52px, min(17vw, 11dvh), 104px); line-height: .96; letter-spacing: .5px; text-transform: uppercase; color: #fff; }
+h1 span { display: block; }
+h1 .hi { color: #a784ff; }
+.lede { margin: 0; max-width: 32ch; font-size: 18px; line-height: 1.5; color: rgba(255, 255, 255, .8); }
+
+/* The 30 days as 30 marks, the first one lit: what the button starts. */
+.days { margin: 26px 0 24px; }
+.days ol { display: grid; grid-template-columns: repeat(30, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; }
+.days li { height: 16px; border-radius: 2px; background: rgba(255, 255, 255, .13); }
+.days li.on { background: #7b45ee; }
+.days p { display: flex; justify-content: space-between; margin: 8px 0 0; font-size: 13px; color: rgba(255, 255, 255, .5); }
+.days p span:first-child { color: #a784ff; font-weight: 600; }
+
+.go { display: block; padding: 19px 20px; border-radius: 99px; background: #7b45ee; color: #fff; font-family: "Nunito", system-ui, sans-serif; font-weight: 800; font-size: 19px; line-height: 1.2; text-align: center; text-decoration: none; transition: transform .12s, filter .12s; }
+.go:hover { filter: brightness(1.08); }
+.go:active { transform: scale(.98); }
+.go + .small { text-align: center; }
+.small { margin: 10px 0 0; font-size: 14px; color: rgba(255, 255, 255, .55); }
+
+.later { margin-top: 40px; padding-top: 26px; border-top: 1px solid rgba(255, 255, 255, .1); }
+.later label { display: block; margin-bottom: 10px; font-family: "Nunito", system-ui, sans-serif; font-weight: 800; font-size: 17px; color: #e9e9f0; }
+.row { display: flex; gap: 10px; }
+.row input { flex: 1; min-width: 0; height: 54px; padding: 0 16px; border: 1px solid rgba(255, 255, 255, .14); border-radius: 14px; background: rgba(255, 255, 255, .05); color: #fff; font: 16px "Geist", system-ui, sans-serif; }
+.row input::placeholder { color: rgba(255, 255, 255, .35); }
+.row input:focus { outline: none; border-color: #7b45ee; box-shadow: 0 0 0 3px rgba(123, 69, 238, .3); }
+.row button { flex: none; height: 54px; padding: 0 22px; border: 1.5px solid #7b45ee; border-radius: 14px; background: transparent; color: #c4adff; font-family: "Nunito", system-ui, sans-serif; font-weight: 800; font-size: 17px; cursor: pointer; }
+.row button:active { transform: scale(.97); }
+.row button:disabled { opacity: .55; cursor: default; }
+.hint.bad { color: #ff8a7a; }
+.trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+
+.sent .done { margin: 0; font-family: "Anton", Impact, sans-serif; font-size: 40px; line-height: 1; text-transform: uppercase; color: #a784ff; }
+.sent .small { margin-top: 10px; font-size: 15px; color: rgba(255, 255, 255, .7); }
+.link { padding: 0; border: 0; background: none; color: #a784ff; font: inherit; text-decoration: underline; cursor: pointer; }
+
+.foot { display: flex; gap: 18px; padding-bottom: 24px; font-size: 13px; }
+.foot a { color: rgba(255, 255, 255, .45); text-decoration: none; }
+.foot a:hover { color: #fff; }
+
+/* A wide window (a pop-under on a computer, or a phone held sideways): the words on the left, both ways in on the
+   right, all of it in view. */
+@media (min-width: 960px), (min-width: 700px) and (max-height: 520px) {
+  .bar, main, .foot { max-width: 1120px; padding-left: max(40px, env(safe-area-inset-left)); padding-right: max(40px, env(safe-area-inset-right)); }
+  main { display: grid; grid-template-columns: 1.15fr 1fr; gap: 72px; align-items: center; padding-top: 24px; }
+  h1 { font-size: clamp(48px, min(8.2vw, 14dvh), 120px); }
+  .days { margin-top: 0; }
+}
+
+/* Fingers: the small links take a press a little outside what they show. */
+@media (pointer: coarse) {
+  .logo, .foot a, .link { position: relative; }
+  .logo::after, .foot a::after, .link::after { content: ''; position: absolute; inset: -10px -6px; }
+}
